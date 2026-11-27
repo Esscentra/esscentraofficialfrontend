@@ -9,6 +9,7 @@ import {
   Pencil,
   Plus,
   Receipt,
+  Send,
   Trash2,
 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -44,6 +45,7 @@ import {
   downloadCommitmentInvoice,
   downloadExpenseAttachment,
   runDueReminders,
+  sendReminderNow,
   type Commitment,
   type CommitmentStatus,
 } from '@/lib/commitmentApi';
@@ -228,6 +230,11 @@ export default function CommitmentsPage() {
   );
 
   /* --------------------------- Create / edit form --------------------------- */
+  const readInstallment = (f: FormData): number | null => {
+    const value = Number(f.get('installmentAmount') ?? '');
+    return Number.isFinite(value) && value > 0 ? value : null;
+  };
+
   const onSubmitCommitment = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -242,6 +249,7 @@ export default function CommitmentsPage() {
           status: String(f.get('status') ?? 'ACTIVE') as CommitmentStatus,
           dueDay: readDueDay(f),
           dueReminderEnabled: String(f.get('dueReminderEnabled') ?? 'true') === 'true',
+          installmentAmount: readInstallment(f),
         });
         toast.success('Commitment updated');
       } else {
@@ -253,6 +261,7 @@ export default function CommitmentsPage() {
           notes: String(f.get('notes') ?? ''),
           dueDay: readDueDay(f),
           dueReminderEnabled: String(f.get('dueReminderEnabled') ?? 'true') === 'true',
+          installmentAmount: readInstallment(f),
         });
         toast.success('Commitment created', 'Now record installments as the money arrives.');
       }
@@ -278,6 +287,23 @@ export default function CommitmentsPage() {
       toast.error('Could not run reminders', getErrorMessage(err));
     } finally {
       setRunningDue(false);
+    }
+  };
+
+  const onSendReminder = async (c: Commitment) => {
+    const amount = Math.min(c.installmentAmount || c.remainingToReceive, c.remainingToReceive);
+    const who = c.investor?.email || 'the investor';
+    if (!window.confirm(`Email ${who} now, asking for ${inr.format(amount)}?`)) return;
+    try {
+      const result = await sendReminderNow(c.id);
+      if (result.emailStatus === 'SENT') {
+        toast.success('Reminder sent', `${result.amount} due on ${result.dueDate} · emailed to ${result.to}.`);
+      } else {
+        toast.error('Email not delivered', `Status: ${result.emailStatus}. Check the email log.`);
+      }
+      reloadList();
+    } catch (err) {
+      toast.error('Could not send reminder', getErrorMessage(err));
     }
   };
 
@@ -415,7 +441,9 @@ export default function CommitmentsPage() {
           <div className="min-w-[110px]">
             <StatusBadge tone={dueTone(c.nextDueDate)}>{fmtDueDate(c.nextDueDate)}</StatusBadge>
             <p className="mt-1 text-[10px] text-slate-500">
-              {c.dueReminderEnabled ? `every ${c.dueDay} of the month` : 'reminders off'}
+              {c.dueReminderEnabled
+                ? `${c.installmentAmount ? `${inr.format(c.installmentAmount)} ` : ''}every ${c.dueDay} of the month`
+                : 'reminders off'}
             </p>
           </div>
         ) : (
@@ -430,9 +458,14 @@ export default function CommitmentsPage() {
     {
       key: 'actions',
       header: '',
-      className: 'w-24 text-right',
+      className: 'w-32 text-right',
       render: (c) => (
         <span className="inline-flex" onClick={(e) => e.stopPropagation()}>
+          {c.status === 'ACTIVE' && c.remainingToReceive > 0 && (
+            <RowButton onClick={() => onSendReminder(c)} aria-label="Send reminder now" title="Send reminder now">
+              <Send className="h-4 w-4" />
+            </RowButton>
+          )}
           <RowButton
             onClick={() => {
               setEditing(c);
@@ -570,6 +603,16 @@ export default function CommitmentsPage() {
               ]}
             />
           </div>
+          <Input
+            label="Monthly installment (₹)"
+            name="installmentAmount"
+            type="number"
+            min="0"
+            step="any"
+            defaultValue={editing?.installmentAmount ?? ''}
+            placeholder="10000"
+            hint="Amount the reminder email asks for each month. Leave empty to ask for the whole pending balance."
+          />
           {editing && (
             <Select
               label="Status"

@@ -79,6 +79,7 @@ interface RawCommitment {
   dueDay?: number;
   nextDueDate?: string;
   dueReminderEnabled?: boolean;
+  installmentAmount?: number;
   lastDueNotifiedAt?: string;
   createdAt?: string;
   // computed by the backend
@@ -142,6 +143,8 @@ export interface Commitment {
   dueDay?: number;
   nextDueDate?: string;
   dueReminderEnabled: boolean;
+  /** Amount requested in each monthly reminder; unset = whole balance. */
+  installmentAmount?: number;
   lastDueNotifiedAt?: string;
   receivedTotal: number;
   paymentCount: number;
@@ -177,6 +180,7 @@ function mapCommitment(raw: RawCommitment): Commitment {
     dueDay: raw.dueDay,
     nextDueDate: raw.nextDueDate,
     dueReminderEnabled: raw.dueReminderEnabled ?? true,
+    installmentAmount: raw.installmentAmount,
     lastDueNotifiedAt: raw.lastDueNotifiedAt,
     receivedTotal: raw.receivedTotal ?? 0,
     paymentCount: raw.paymentCount ?? 0,
@@ -333,6 +337,8 @@ export interface CommitmentInput {
   status?: CommitmentStatus;
   dueDay?: number | null;
   dueReminderEnabled?: boolean;
+  /** null clears it (remind for the whole pending balance). */
+  installmentAmount?: number | null;
 }
 
 export interface DueRunResult {
@@ -358,6 +364,19 @@ export async function updateCommitment(
 ): Promise<Commitment> {
   const { data } = await api.patch<ApiResponse<RawCommitment>>(`/commitments/${id}`, input);
   return mapCommitment(data.data);
+}
+
+export interface SendReminderResult {
+  emailStatus: string;
+  to?: string;
+  amount: string;
+  dueDate: string;
+}
+
+/** POST /commitments/:id/remind  (admin) — email this investor now. */
+export async function sendReminderNow(id: string): Promise<SendReminderResult> {
+  const { data } = await api.post<ApiResponse<SendReminderResult>>(`/commitments/${id}/remind`);
+  return data.data;
 }
 
 export async function runDueReminders(): Promise<DueRunResult> {
