@@ -753,6 +753,7 @@ export default function PlatformDashboard() {
   const [liveError, setLiveError] = useState<string | null>(null);
   const [plan, setPlan] = useState('');
   const [tab, setTab] = useState<Tab>('overview');
+  const [showConnect, setShowConnect] = useState(false);
 
   const loadPlatform = useCallback(async () => {
     setLoading(true);
@@ -774,6 +775,7 @@ export default function PlatformDashboard() {
     setLive(null);
     setPlan('');
     setTab('overview');
+    setShowConnect(false);
     void loadPlatform();
   }, [loadPlatform]);
 
@@ -948,7 +950,19 @@ export default function PlatformDashboard() {
           <InfoNote tone="info">Live product data for {row.name} is visible to super admins.</InfoNote>
         ) : null
       ) : !connected ? (
-        <ConnectCard platformName={row.name} onConnect={onConnect} />
+        // Platform-wide numbers come from the Business section above; looking
+        // inside one account's data is an optional extra.
+        showConnect ? (
+          <ConnectCard platformName={row.name} onConnect={onConnect} />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setShowConnect(true)}
+            className="inline-flex items-center gap-2 text-xs font-medium text-slate-500 transition hover:text-slate-300"
+          >
+            <PlugZap className="h-3.5 w-3.5" /> Inspect a single {row.name} account (optional)
+          </button>
+        )
       ) : (
         <section className="space-y-5">
           <div className="glass-card flex flex-wrap items-center justify-between gap-3 p-4">
