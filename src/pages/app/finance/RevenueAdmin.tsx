@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, Clock, IndianRupee, Plus, Receipt, Trash2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { AlertCircle, Clock, FolderKanban, IndianRupee, Plus, Receipt, Trash2 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -245,8 +246,20 @@ export default function RevenueAdmin() {
                 render: (row) => (
                   <div className="min-w-0">
                     <p className="truncate font-medium text-white">{row.clientName}</p>
-                    {row.description && (
-                      <p className="truncate text-xs text-slate-500">{row.description}</p>
+                    {row.projectPaymentId && row.projectId ? (
+                      <Link
+                        to={`/app/projects/${typeof row.projectId === 'object' ? row.projectId._id : row.projectId}`}
+                        className="inline-flex max-w-full items-center gap-1 truncate text-xs text-brand-300 hover:text-brand-200"
+                      >
+                        <FolderKanban className="h-3 w-3 shrink-0" />
+                        {typeof row.projectId === 'object' && row.projectId.name
+                          ? row.projectId.name
+                          : 'Project payment'}
+                      </Link>
+                    ) : (
+                      row.description && (
+                        <p className="truncate text-xs text-slate-500">{row.description}</p>
+                      )
                     )}
                   </div>
                 ),
@@ -298,7 +311,15 @@ export default function RevenueAdmin() {
                 key: 'actions',
                 header: '',
                 align: 'right',
-                render: (row) => (
+                render: (row) =>
+                  row.projectPaymentId ? (
+                    <span
+                      className="text-[10px] font-semibold uppercase tracking-wider text-slate-500"
+                      title="Recorded on a project — edit or delete it from the project's Payments section"
+                    >
+                      From project
+                    </span>
+                  ) : (
                   <button
                     type="button"
                     onClick={() => void remove(row)}
@@ -307,7 +328,7 @@ export default function RevenueAdmin() {
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
-                ),
+                  ),
               },
             ]}
             footer={

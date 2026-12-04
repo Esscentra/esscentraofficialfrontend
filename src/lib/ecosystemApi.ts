@@ -39,6 +39,8 @@ export interface EcosystemPlatformRow {
   id: string;
   name: string;
   slug: string;
+  /** Uploaded logo, if any. */
+  logoUrl?: string | null;
   category: string | null;
   website: string | null;
   status: PlatformStatus;
@@ -155,6 +157,7 @@ export interface PlatformDetail {
   _id: string;
   name: string;
   slug: string;
+  logo?: { url: string; originalName?: string; uploadedAt?: string } | null;
   description?: string | null;
   category?: string | null;
   website?: string | null;
@@ -246,6 +249,26 @@ export async function updatePlatform(id: string, input: PlatformInput) {
   const { data } = await api.patch<ApiEnvelope<PlatformDetail>>(
     `${BASE}/platforms/${id}`,
     input,
+  );
+  return data.data;
+}
+
+/** Upload or replace a platform's logo (PNG, JPG or WEBP). */
+export async function uploadPlatformLogo(id: string, file: File) {
+  const form = new FormData();
+  form.append('logo', file);
+  const { data } = await api.post<ApiEnvelope<PlatformDetail>>(
+    `${BASE}/platforms/${id}/logo`,
+    form,
+    { headers: { 'Content-Type': undefined } as never },
+  );
+  return data.data;
+}
+
+/** Remove a platform's logo; it falls back to the lettered badge. */
+export async function removePlatformLogo(id: string) {
+  const { data } = await api.delete<ApiEnvelope<PlatformDetail>>(
+    `${BASE}/platforms/${id}/logo`,
   );
   return data.data;
 }

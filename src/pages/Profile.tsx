@@ -29,6 +29,7 @@ import { PasswordStrength } from '@/components/PasswordStrength';
 import { useToast } from '@/components/ui/Toast';
 import { EarningsPanel } from '@/components/finance/EarningsPanel';
 import { InvestorSummary } from '@/components/finance/InvestorSummary';
+import { MyProjectEarnings } from '@/components/projects/MyProjectEarnings';
 import { useAuth } from '@/context/AuthContext';
 import { ApiError } from '@/lib/api';
 import { changePassword } from '@/lib/authApi';
@@ -125,6 +126,12 @@ export default function Profile() {
           so this renders nothing for a role with no stake in the waterfall.
         */}
         <EarningsPanel className="mt-6" />
+
+        {/*
+          Payouts recorded against the projects this person works on. Renders
+          nothing for anyone who is on no project and has never been paid.
+        */}
+        <MyProjectEarnings className="mt-6" />
 
 
         {/* Tabs */}

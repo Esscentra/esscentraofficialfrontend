@@ -15,7 +15,9 @@ import { Button } from '@/components/ui/Button';
 import { StatusBadge, humanize, type Tone } from '@/components/ui/StatusBadge';
 import { LoadingCard } from '@/components/ui/LoadingCard';
 import { getProject, getProjectTasks } from '@/lib/projectApi';
-import { getErrorMessage } from '@/lib/utils';
+import { ProjectPayments } from '@/components/projects/ProjectPayments';
+import { useAuth } from '@/context/AuthContext';
+import { getErrorMessage, isSuperAdminRole } from '@/lib/utils';
 import type { Project, ProjectStatus, Task, TaskPriority, TaskStatus } from '@/types';
 
 const PROJECT_TONE: Record<ProjectStatus, Tone> = {
@@ -84,6 +86,8 @@ function Fact({
 export default function ProjectDetailPage() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const isSuperAdmin = isSuperAdminRole(user?.role);
 
   const [project, setProject] = useState<Project | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -170,7 +174,7 @@ export default function ProjectDetailPage() {
       </Link>
 
       <PageHeader
-        eyebrow={project.accountName}
+        eyebrow={project.accountName || project.clientName}
         title={project.name}
         subtitle={project.description || undefined}
         action={
@@ -190,10 +194,13 @@ export default function ProjectDetailPage() {
         <Fact icon={Wallet} label="Budget">
           {money(project.budget)}
         </Fact>
-        <Fact icon={UserCircle} label="Owner">
-          {project.ownerName ?? '—'}
+        <Fact icon={UserCircle} label="Client">
+          {project.accountName || project.clientName || '—'}
         </Fact>
       </section>
+
+      {/* Client receipts, team and payouts — super admin only (the API refuses anyone else). */}
+      {isSuperAdmin && <ProjectPayments projectId={project.id} />}
 
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">

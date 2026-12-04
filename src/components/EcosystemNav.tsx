@@ -92,6 +92,7 @@ export function EcosystemNav({
             <PlatformLogo
               slug={platform.slug}
               name={platform.name}
+              logoUrl={platform.logoUrl}
               className="h-[22px] w-[22px] rounded-md"
               letterClassName="text-[11px]"
             />

@@ -118,6 +118,12 @@ export interface RevenueRecord {
   notes?: string;
   createdBy?: PersonRef;
   createdAt: string;
+  /**
+   * Set when this record mirrors a client payment recorded on a project.
+   * Those are managed from the project's Payments section, not here.
+   */
+  projectId?: { _id: string; name?: string } | string | null;
+  projectPaymentId?: string | null;
 }
 
 export interface RevenueListResult {

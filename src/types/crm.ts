@@ -73,6 +73,8 @@ export interface Project {
 
   /** Populated names from the backend. */
   ownerName?: string;
+  /** Free-text client name, for a client with no CRM account. */
+  clientName?: string;
   accountName?: string;
   projectLeadName?: string;
 

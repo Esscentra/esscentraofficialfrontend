@@ -17,6 +17,8 @@ import {
 import { PageHeader } from '@/components/ui/PageHeader';
 import { FinanceCard } from '@/components/finance/FinanceCard';
 import { EarningsPanel } from '@/components/finance/EarningsPanel';
+import { FundFlowPanel } from '@/components/finance/FundFlowPanel';
+import { ProjectPortfolioSummary } from '@/components/projects/ProjectPortfolioSummary';
 import { CardGridSkeleton, ChartSkeleton, ErrorState, InfoNote } from '@/components/finance/States';
 import { ProgressBar } from '@/components/charts/CircularProgress';
 import { ChartFrame } from '@/components/charts/ChartFrame';
@@ -323,6 +325,12 @@ export default function InvestorOverview() {
         </section>
       )}
 
+      {/* ---------------- money released vs spent, with proofs ---------------- */}
+      <FundFlowPanel />
+
+      {/* Client projects: money in from clients, out to the people doing the work. */}
+      <ProjectPortfolioSummary />
+
       {/* -------------------------------- charts ------------------------------- */}
       {series.loading ? (
         <ChartSkeleton />
@@ -389,7 +397,7 @@ export default function InvestorOverview() {
           { to: '/app/investor/timeline', label: 'Investment timeline', icon: CalendarClock, hint: 'Every payment and the equity it bought' },
           { to: '/app/investor/profit', label: 'Profit dashboard', icon: IndianRupee, hint: 'Revenue, costs and your cut' },
           { to: '/app/investor/reports', label: 'Monthly reports', icon: TrendingUp, hint: 'Charts and exports' },
-          { to: '/app/investor/fund-usage', label: 'Fund usage', icon: Receipt, hint: 'Every rupee spent, with the bill attached' },
+          { to: '/app/investor/records', label: 'Fund usage', icon: Receipt, hint: 'Every rupee spent, with the bill attached' },
           { to: '/app/investor/documents', label: 'Documents', icon: Building2, hint: 'Agreement, certificates, receipts' },
         ].map((link) => (
           <Link

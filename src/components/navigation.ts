@@ -72,7 +72,7 @@ export interface NavSection {
 /*                                 Sidebar                                    */
 /* -------------------------------------------------------------------------- */
 
-const INVESTOR_PERFORMANCE = ['/app/investor/revenue', '/app/investor/expenses', '/app/investor/profit', '/app/investor/reports'];
+const INVESTOR_PERFORMANCE = ['/app/investor/revenue', '/app/investor/expenses', '/app/investor/profit', '/app/investor/projects', '/app/investor/reports'];
 const INVESTOR_STAKE = ['/app/investor/valuation', '/app/investor/share-value', '/app/investor/equity', '/app/investor/roi'];
 const INVESTOR_MONEY = ['/app/investor/timeline', '/app/investor/payments', '/app/investor/records'];
 const INVESTOR_DOCS = ['/app/investor/documents', '/app/investor/notifications'];
@@ -201,6 +201,7 @@ export const SECTION_TABS: SectionTab[][] = [
     { to: '/app/investor/revenue', label: 'Revenue' },
     { to: '/app/investor/expenses', label: 'Expenses' },
     { to: '/app/investor/profit', label: 'Profit' },
+    { to: '/app/investor/projects', label: 'Projects' },
     { to: '/app/investor/reports', label: 'Monthly reports' },
   ],
   [

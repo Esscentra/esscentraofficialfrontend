@@ -1,5 +1,21 @@
-import { useState } from 'react';
-import { CheckCircle2, Clock, Receipt, Repeat, Wallet } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import {
+  CheckCircle2,
+  Clock,
+  Download,
+  Eye,
+  FileText,
+  FileX2,
+  HandCoins,
+  Image as ImageIcon,
+  Receipt,
+  Repeat,
+  Wallet,
+} from 'lucide-react';
+import { FilePreviewModal } from '@/components/ui/FilePreviewModal';
+import { useToast } from '@/components/ui/Toast';
+import { downloadInvoicePdf, viewInvoicePdf } from '@/lib/invoiceApi';
+import { getErrorMessage } from '@/lib/utils';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { FinanceCard } from '@/components/finance/FinanceCard';
 import { FinanceTable, TotalCell } from '@/components/finance/FinanceTable';
@@ -19,6 +35,7 @@ import {
   getExpenseView,
   type ExpenseRow,
   type ExpenseView,
+  type FundSpendAttachment,
   type FundSpendRow,
 } from '@/lib/investorFinanceApi';
 import { downloadExpenseAttachment } from '@/lib/commitmentApi';
@@ -46,12 +63,60 @@ export default function InvestorExpenses() {
     [range.from, range.to],
   );
 
+  const toast = useToast();
+  const [preview, setPreview] = useState<{
+    url: string;
+    name: string;
+    kind: 'pdf' | 'image';
+    download: () => Promise<void>;
+  } | null>(null);
+
+  const fundRows = useMemo(() => data?.fundSpend?.rows ?? [], [data]);
+  const fundTotal = data?.fundSpend?.totals.total ?? 0;
+
+  // Charts cover everything spent: recognised business costs plus the money
+  // spent out of the investor's funds, merged by category.
+  const categories = useMemo(() => {
+    const merged = new Map<string, { label: string; total: number }>();
+    for (const c of data?.byCategory ?? []) {
+      const key = c.category.toUpperCase();
+      merged.set(key, { label: c.label, total: (merged.get(key)?.total ?? 0) + c.total });
+    }
+    for (const row of fundRows) {
+      const key = row.category.toUpperCase();
+      const prev = merged.get(key);
+      merged.set(key, {
+        label: prev?.label ?? humanize(row.category),
+        total: (prev?.total ?? 0) + row.amount,
+      });
+    }
+    return [...merged.values()].filter((c) => c.total > 0).sort((a, b) => b.total - a.total);
+  }, [data, fundRows]);
+
+  const openAttachment = (row: FundSpendRow, file: FundSpendAttachment, index: number) => {
+    const name = attachmentName(file, index);
+    setPreview({
+      url: file.url,
+      name,
+      kind: isPdfAttachment(file) ? 'pdf' : 'image',
+      download: () => downloadExpenseAttachment(row.id, index, name),
+    });
+  };
+
+  const run = async (task: () => Promise<void>, failTitle: string) => {
+    try {
+      await task();
+    } catch (thrown) {
+      toast.error(failTitle, getErrorMessage(thrown));
+    }
+  };
+
   return (
     <div className="space-y-7">
       <PageHeader
         eyebrow="Company performance"
-        title="Business expenses"
-        subtitle="What it costs to run Esscentra. Deducted from revenue to give net profit."
+        title="Expenses"
+        subtitle="What Esscentra spends: money spent from your investment funds, with proofs, and the operating costs deducted from revenue to give net profit."
       />
 
       <RangeFilter range={range} onChange={setRange} />
@@ -65,7 +130,15 @@ export default function InvestorExpenses() {
         <ErrorState message={error ?? 'No data was returned.'} onRetry={reload} />
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+            <FinanceCard
+              icon={HandCoins}
+              label="Spent from your funds"
+              value={fundTotal}
+              format={inr}
+              hint={`${fundRows.length} item${fundRows.length === 1 ? '' : 's'} · ${periodLabel(range)}`}
+              tone="violet"
+            />
             <FinanceCard
               icon={Wallet}
               label="Total expenses"
@@ -135,11 +208,11 @@ export default function InvestorExpenses() {
           <div className="grid gap-5 xl:grid-cols-2">
             <ChartFrame
               title="Expenses by category"
-              subtitle="Share of approved spend in this period"
-              isEmpty={data.byCategory.length === 0}
+              subtitle="Business costs and fund spend in this period"
+              isEmpty={categories.length === 0}
             >
               <DonutChart
-                slices={data.byCategory.map((category, index) => ({
+                slices={categories.map((category, index) => ({
                   label: category.label,
                   value: category.total,
                   color: categoricalColor(index),
@@ -151,17 +224,17 @@ export default function InvestorExpenses() {
 
             <ChartFrame
               title="Spend per category"
-              subtitle="Approved spend, largest first"
-              isEmpty={data.byCategory.length === 0}
+              subtitle="All spend, largest first"
+              isEmpty={categories.length === 0}
             >
               <BarChart
-                categories={data.byCategory.map((category) => category.label)}
+                categories={categories.map((category) => category.label)}
                 series={[
                   {
                     key: 'spend',
                     label: 'Spend',
                     color: SERIES.expenses,
-                    values: data.byCategory.map((category) => category.total),
+                    values: categories.map((category) => category.total),
                   },
                 ]}
               />
@@ -169,8 +242,173 @@ export default function InvestorExpenses() {
           </div>
 
           <Section
-            title="Expense records"
-            description="Only approved and paid expenses reduce net profit."
+            title="Spent from your investment funds"
+            description="Every rupee Esscentra spent out of the money you released, with the receipt, screenshot or bill behind it. This is capital deployment, so it is not deducted from net profit."
+          >
+            <FinanceTable<FundSpendRow>
+              rows={fundRows}
+              rowKey={(row) => row.id}
+              emptyTitle="No fund spend in this period"
+              emptyMessage="Money spent from your commitments will appear here with its proof."
+              maxHeight={620}
+              columns={[
+                {
+                  key: 'date',
+                  header: 'Date',
+                  render: (row) => (
+                    <span className="whitespace-nowrap text-slate-300">
+                      {formatDate(row.spentAt)}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'category',
+                  header: 'Category',
+                  render: (row) => <Pill tone="violet">{humanize(row.category)}</Pill>,
+                },
+                {
+                  key: 'description',
+                  header: 'Description',
+                  render: (row) => (
+                    <div className="min-w-0">
+                      <p className="truncate text-slate-200">{row.description || '—'}</p>
+                      {row.commitmentTitle && (
+                        <p className="truncate text-xs text-slate-500">{row.commitmentTitle}</p>
+                      )}
+                    </div>
+                  ),
+                },
+                {
+                  key: 'amount',
+                  header: 'Amount',
+                  numeric: true,
+                  render: (row) => (
+                    <span className="font-semibold text-white">{inr(row.amount)}</span>
+                  ),
+                },
+                {
+                  key: 'proof',
+                  header: 'Proof',
+                  render: (row) =>
+                    row.attachments.length === 0 && !row.invoiceDoc ? (
+                      <span className="text-xs text-slate-600">No proof</span>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {row.attachments.map((file, index) =>
+                          file.unavailable ? (
+                            <span
+                              key={index}
+                              title={`${attachmentName(file, index)} — file no longer stored`}
+                              className="grid h-7 w-7 place-items-center rounded-lg text-amber-300/70"
+                            >
+                              <FileX2 className="h-3.5 w-3.5" />
+                            </span>
+                          ) : (
+                            <span
+                              key={index}
+                              className="inline-flex items-center rounded-lg border border-white/10 bg-white/[0.04]"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => openAttachment(row, file, index)}
+                                className={ICON_BTN}
+                                title={`View ${attachmentName(file, index)}`}
+                                aria-label={`View ${attachmentName(file, index)}`}
+                              >
+                                {isPdfAttachment(file) ? (
+                                  <FileText className="h-3.5 w-3.5 text-brand-300" />
+                                ) : (
+                                  <ImageIcon className="h-3.5 w-3.5 text-brand-300" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void run(
+                                    () =>
+                                      downloadExpenseAttachment(
+                                        row.id,
+                                        index,
+                                        attachmentName(file, index),
+                                      ),
+                                    'Download failed',
+                                  )
+                                }
+                                className={ICON_BTN}
+                                title={`Download ${attachmentName(file, index)}`}
+                                aria-label={`Download ${attachmentName(file, index)}`}
+                              >
+                                <Download className="h-3 w-3" />
+                              </button>
+                            </span>
+                          ),
+                        )}
+                        {row.invoiceDoc && (
+                          <span className="inline-flex items-center rounded-lg border border-white/10 bg-white/[0.04] pl-2">
+                            <span
+                              className={`font-mono text-[10px] font-semibold ${
+                                row.invoiceDoc.kind === 'BILL' ? 'text-emerald-300' : 'text-brand-300'
+                              }`}
+                            >
+                              {row.invoiceDoc.number}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void run(
+                                  () => viewInvoicePdf(row.invoiceDoc!.id),
+                                  'Could not open document',
+                                )
+                              }
+                              className={ICON_BTN}
+                              title={`View ${row.invoiceDoc.number}`}
+                              aria-label={`View ${row.invoiceDoc.number}`}
+                            >
+                              <Eye className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void run(
+                                  () =>
+                                    downloadInvoicePdf(
+                                      row.invoiceDoc!.id,
+                                      `${row.invoiceDoc!.number}.pdf`,
+                                    ),
+                                  'Download failed',
+                                )
+                              }
+                              className={ICON_BTN}
+                              title={`Download ${row.invoiceDoc.number}.pdf`}
+                              aria-label={`Download ${row.invoiceDoc.number}`}
+                            >
+                              <Download className="h-3 w-3" />
+                            </button>
+                          </span>
+                        )}
+                      </div>
+                    ),
+                },
+              ]}
+              footer={
+                <>
+                  <TotalCell numeric={false} colSpan={3}>
+                    Total spent from your funds
+                  </TotalCell>
+                  <TotalCell>{inr(fundTotal)}</TotalCell>
+                  <TotalCell numeric={false}>
+                    <span className="text-slate-400">
+                      {fundRows.length} item{fundRows.length === 1 ? '' : 's'}
+                    </span>
+                  </TotalCell>
+                </>
+              }
+            />
+          </Section>
+
+          <Section
+            title="Business expense records"
+            description="Operating costs. Only approved and paid expenses reduce net profit."
           >
             <FinanceTable<ExpenseRow>
               rows={data.rows}
@@ -255,101 +493,41 @@ export default function InvestorExpenses() {
             />
           </Section>
 
-          {data.fundSpend && data.fundSpend.rows.length > 0 && (
-            <Section
-              title="Spent from your investment funds"
-              description="How money from your commitments was used, recorded by the admin team with proof files. Shown for transparency — this is capital deployment, not an operating cost, so it is not deducted from net profit."
-            >
-              <FinanceTable<FundSpendRow>
-                rows={data.fundSpend.rows}
-                rowKey={(row) => row.id}
-                emptyTitle="No fund spend recorded"
-                emptyMessage="Money spent from your commitments will appear here."
-                maxHeight={480}
-                columns={[
-                  {
-                    key: 'date',
-                    header: 'Date',
-                    render: (row) => (
-                      <span className="whitespace-nowrap text-slate-300">
-                        {formatDate(row.spentAt)}
-                      </span>
-                    ),
-                  },
-                  {
-                    key: 'category',
-                    header: 'Category',
-                    render: (row) => <Pill tone="blue">{humanize(row.category)}</Pill>,
-                  },
-                  {
-                    key: 'description',
-                    header: 'Description',
-                    render: (row) => (
-                      <div className="min-w-0">
-                        <p className="truncate text-slate-200">{row.description || '—'}</p>
-                        {row.commitmentTitle && (
-                          <p className="truncate text-xs text-slate-500">
-                            {row.commitmentTitle}
-                          </p>
-                        )}
-                        {row.attachments.length > 0 && (
-                          <p className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
-                            {row.attachments.map((file, index) =>
-                              file.unavailable ? (
-                                <span
-                                  key={index}
-                                  className="text-[11px] text-slate-600 line-through"
-                                  title="File no longer stored"
-                                >
-                                  {file.originalName ?? `proof-${index + 1}`}
-                                </span>
-                              ) : (
-                                <button
-                                  key={index}
-                                  type="button"
-                                  onClick={() =>
-                                    void downloadExpenseAttachment(
-                                      row.id,
-                                      index,
-                                      file.originalName ?? `proof-${index + 1}`,
-                                    )
-                                  }
-                                  className="text-[11px] text-brand-300 underline-offset-2 hover:underline"
-                                >
-                                  {file.originalName ?? `proof-${index + 1}`}
-                                </button>
-                              ),
-                            )}
-                          </p>
-                        )}
-                      </div>
-                    ),
-                  },
-                  {
-                    key: 'amount',
-                    header: 'Amount',
-                    numeric: true,
-                    render: (row) => (
-                      <span className="font-semibold text-white">{inr(row.amount)}</span>
-                    ),
-                  },
-                ]}
-                footer={
-                  <>
-                    <TotalCell numeric={false} colSpan={3}>
-                      Total spent from your funds
-                    </TotalCell>
-                    <TotalCell>{inr(data.fundSpend.totals.total)}</TotalCell>
-                  </>
-                }
-              />
-            </Section>
-          )}
         </>
       )}
+
+      <FilePreviewModal
+        open={Boolean(preview)}
+        onClose={() => setPreview(null)}
+        url={preview?.url}
+        title={preview?.name ?? 'Proof'}
+        subtitle="Expense proof"
+        kind={preview?.kind ?? 'pdf'}
+        onDownload={
+          preview ? () => void run(preview.download, 'Download failed') : undefined
+        }
+      />
     </div>
   );
 }
+
+/** Human label for the active date range, e.g. "1 Dec 2026 – 4 Dec 2026". */
+function periodLabel(range: DateRange): string {
+  if (!range.from && !range.to) return 'all time';
+  if (range.from && range.to) return `${formatDate(range.from)} – ${formatDate(range.to)}`;
+  return range.from ? `from ${formatDate(range.from)}` : `until ${formatDate(range.to)}`;
+}
+
+const ICON_BTN =
+  'grid h-7 w-7 place-items-center rounded-lg text-slate-400 transition hover:bg-white/10 hover:text-white';
+
+const isPdfAttachment = (file: FundSpendAttachment): boolean =>
+  file.resourceType === 'raw' ||
+  (file.mimeType ?? '').includes('pdf') ||
+  (file.originalName ?? '').toLowerCase().endsWith('.pdf');
+
+const attachmentName = (file: FundSpendAttachment, index: number): string =>
+  file.originalName?.trim() || `proof-${index + 1}.${isPdfAttachment(file) ? 'pdf' : 'jpg'}`;
 
 /** One source's contribution to the recognised total. */
 function SourceFigure({ label, value }: { label: string; value: number }) {

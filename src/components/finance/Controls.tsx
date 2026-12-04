@@ -117,7 +117,12 @@ export function RangeFilter({
   extra?: ReactNode;
 }) {
   const today = new Date();
-  const iso = (date: Date) => date.toISOString().slice(0, 10);
+  // Local calendar date, not toISOString(): in IST that shifts midnight back
+  // into the previous day, so "This month" would start on the 30th/31st.
+  const iso = (date: Date) =>
+    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
+      date.getDate(),
+    ).padStart(2, '0')}`;
 
   const presets: Array<{ label: string; range: DateRange }> = [
     { label: 'All time', range: { from: '', to: '' } },

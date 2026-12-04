@@ -52,6 +52,7 @@ const InvestorRevenuePage = lazy(() => import('./pages/app/investor/Revenue'));
 const InvestorExpensesPage = lazy(() => import('./pages/app/investor/Expenses'));
 const InvestorProfitPage = lazy(() => import('./pages/app/investor/Profit'));
 const InvestorReportsPage = lazy(() => import('./pages/app/investor/Reports'));
+const InvestorProjectsPage = lazy(() => import('./pages/app/investor/Projects'));
 const InvestorRoiPage = lazy(() => import('./pages/app/investor/Roi'));
 const InvestorEquityPage = lazy(() => import('./pages/app/investor/EquityProgress'));
 const InvestorShareValuePage = lazy(() => import('./pages/app/investor/ShareValue'));
@@ -204,6 +205,7 @@ export default function App() {
         <Route path="investor/expenses" element={<InvestorExpensesPage />} />
         <Route path="investor/profit" element={<InvestorProfitPage />} />
         <Route path="investor/reports" element={<InvestorReportsPage />} />
+        <Route path="investor/projects" element={<InvestorProjectsPage />} />
         <Route path="investor/roi" element={<InvestorRoiPage />} />
         <Route path="investor/equity" element={<InvestorEquityPage />} />
         <Route path="investor/share-value" element={<InvestorShareValuePage />} />

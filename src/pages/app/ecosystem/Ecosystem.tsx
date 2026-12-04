@@ -20,6 +20,7 @@ import {
 import { Link } from 'react-router-dom';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { PlatformLogo } from '@/components/PlatformLogo';
+import { PlatformLogoField } from '@/components/PlatformLogoField';
 import { FinanceCard } from '@/components/finance/FinanceCard';
 import { FinanceTable } from '@/components/finance/FinanceTable';
 import { Pill, Section } from '@/components/finance/Controls';
@@ -41,7 +42,9 @@ import {
   deletePlatformRevenue,
   getEcosystemOverview,
   getEcosystemPlatform,
+  removePlatformLogo,
   updateParentShares,
+  uploadPlatformLogo,
   updatePlatform,
   updatePlatformRevenue,
   ECOSYSTEM_CHANGED_EVENT,
@@ -254,6 +257,8 @@ export default function EcosystemPage() {
   const [splitModal, setSplitModal] = useState(false);
   const [splitShares, setSplitShares] = useState<ShareLine[]>([]);
   const [saving, setSaving] = useState(false);
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [removingLogo, setRemovingLogo] = useState(false);
 
   // The accounts a share line can be linked to — pulled live from the
   // Esscentra dashboard (Users), not typed by hand. Founders + investors.
@@ -340,20 +345,47 @@ export default function EcosystemPage() {
     try {
       if (platformModal === 'edit' && selectedId) {
         await updatePlatform(selectedId, input);
+        if (logoFile) await uploadPlatformLogo(selectedId, logoFile);
         window.dispatchEvent(new Event(ECOSYSTEM_CHANGED_EVENT));
         toast.success('Platform updated');
       } else {
         const created = await createPlatform(input);
+        // The platform exists from here on; a failed logo upload is reported
+        // but does not undo it — the logo can be added again from Edit.
+        if (logoFile) {
+          try {
+            await uploadPlatformLogo(String(created._id), logoFile);
+          } catch (logoErr) {
+            toast.error('Platform added, but the logo did not upload', getErrorMessage(logoErr));
+          }
+        }
         window.dispatchEvent(new Event(ECOSYSTEM_CHANGED_EVENT));
         setSelectedId(String(created._id));
         toast.success('Platform added to the ecosystem');
       }
+      setLogoFile(null);
       setPlatformModal(null);
       refresh();
     } catch (err) {
       toast.error('Could not save platform', getErrorMessage(err));
     } finally {
       setSaving(false);
+    }
+  };
+
+  const onRemoveLogo = async () => {
+    if (!selectedId) return;
+    if (!window.confirm("Remove this platform's logo? It will show a lettered badge instead.")) return;
+    setRemovingLogo(true);
+    try {
+      await removePlatformLogo(selectedId);
+      window.dispatchEvent(new Event(ECOSYSTEM_CHANGED_EVENT));
+      toast.info('Logo removed');
+      refresh();
+    } catch (err) {
+      toast.error('Could not remove logo', getErrorMessage(err));
+    } finally {
+      setRemovingLogo(false);
     }
   };
 
@@ -628,6 +660,7 @@ export default function EcosystemPage() {
                       <PlatformLogo
                         slug={p.slug}
                         name={p.name}
+                        logoUrl={p.logoUrl}
                         className="h-6 w-6 rounded-md"
                         letterClassName="text-xs"
                       />
@@ -669,6 +702,7 @@ export default function EcosystemPage() {
                   <PlatformLogo
                     slug={selectedRow.slug}
                     name={selectedRow.name}
+                    logoUrl={selectedRow.logoUrl}
                     className="h-11 w-11 rounded-xl"
                     letterClassName="text-lg"
                   />
@@ -892,7 +926,10 @@ export default function EcosystemPage() {
       {canManage && (
         <Modal
           open={platformModal !== null}
-          onClose={() => setPlatformModal(null)}
+          onClose={() => {
+            setPlatformModal(null);
+            setLogoFile(null);
+          }}
           title={platformModal === 'edit' ? 'Edit platform' : 'New platform'}
         >
           <form
@@ -900,6 +937,16 @@ export default function EcosystemPage() {
             onSubmit={onSubmitPlatform}
             className="space-y-4"
           >
+            <PlatformLogoField
+              slug={platformModal === 'edit' ? (selectedRow?.slug ?? '') : 'new'}
+              name={platformModal === 'edit' ? (selectedRow?.name ?? '') : 'New platform'}
+              currentUrl={platformModal === 'edit' ? selectedRow?.logoUrl : null}
+              file={logoFile}
+              onFileChange={setLogoFile}
+              onRemove={platformModal === 'edit' ? () => void onRemoveLogo() : undefined}
+              removing={removingLogo}
+            />
+
             <Input
               label="Platform name"
               name="name"
@@ -993,7 +1040,10 @@ export default function EcosystemPage() {
               <Button
                 type="button"
                 variant="secondary"
-                onClick={() => setPlatformModal(null)}
+                onClick={() => {
+                  setPlatformModal(null);
+                  setLogoFile(null);
+                }}
               >
                 Cancel
               </Button>

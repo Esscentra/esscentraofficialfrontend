@@ -111,6 +111,7 @@ export default function ProjectsPage() {
       // '' is deliberate: projectApi turns it into null, which CLEARS the
       // link server-side — picking "Internal" on an edit detaches the client.
       accountId: String(f.get('accountId') ?? ''),
+      clientName: String(f.get('clientName') ?? '').trim(),
       projectLeadId: String(f.get('projectLeadId') ?? ''),
       teamMemberIds: f.getAll('teamMemberIds').map(String),
     };
@@ -166,7 +167,9 @@ export default function ProjectsPage() {
       render: (p) => (
         <div className="min-w-0">
           <span className="font-medium text-white">{p.name}</span>
-          {p.accountName && <p className="text-xs text-slate-500">{p.accountName}</p>}
+          {(p.accountName || p.clientName) && (
+            <p className="text-xs text-slate-500">{p.accountName || p.clientName}</p>
+          )}
         </div>
       ),
     },
@@ -293,7 +296,7 @@ export default function ProjectsPage() {
                 name="accountId"
                 defaultValue={editing?.accountId ?? ''}
                 options={[
-                  { value: '', label: 'Internal — no client' },
+                  { value: '', label: 'No CRM account' },
                   ...accounts.map((a) => ({ value: a.id, label: a.companyName })),
                 ]}
               />
@@ -307,6 +310,13 @@ export default function ProjectsPage() {
                 ]}
               />
             </div>
+
+            <Input
+              label="Client name"
+              name="clientName"
+              defaultValue={editing?.clientName}
+              placeholder="Used when the client has no CRM account — e.g. NK Enterprises"
+            />
 
             <div className="grid gap-4 sm:grid-cols-2">
               <Select

@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
 
 /**
- * Logos for sub-products that have one, by slug. Files live in
- * public/platforms. A platform not listed here, or whose file fails to load,
- * falls back to a lettered badge.
+ * Built-in logos, by slug, for platforms that have no uploaded logo yet. Files
+ * live in public/platforms. An uploaded logo (`logoUrl`) always wins; with
+ * neither, or if the file fails to load, a lettered badge is shown.
  */
 const PLATFORM_LOGOS: Record<string, string> = {
   esscentraprep: '/platforms/esscentraprep.webp',
@@ -28,18 +28,24 @@ function badgeFor(slug: string): string {
 export function PlatformLogo({
   slug,
   name,
+  logoUrl,
   className,
   letterClassName,
 }: {
   slug: string;
   name: string;
+  /** Logo uploaded by the super admin; takes priority over the built-in one. */
+  logoUrl?: string | null;
   /** Size and shape, e.g. "h-16 w-16 rounded-2xl". */
   className?: string;
   /** Font size for the lettered fallback. */
   letterClassName?: string;
 }) {
+  const src = logoUrl || PLATFORM_LOGOS[slug];
   const [failed, setFailed] = useState(false);
-  const src = PLATFORM_LOGOS[slug];
+
+  // A new upload (or removal) must get a fresh chance to load.
+  useEffect(() => setFailed(false), [src]);
 
   if (src && !failed) {
     // White behind the mark keeps a blue logo readable on the dark theme.

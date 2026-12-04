@@ -869,6 +869,7 @@ export default function PlatformDashboard() {
             <PlatformLogo
               slug={row.slug}
               name={row.name}
+              logoUrl={row.logoUrl}
               className="h-16 w-16 rounded-2xl shadow-lg shadow-brand-900/40"
               letterClassName="text-2xl font-black"
             />
