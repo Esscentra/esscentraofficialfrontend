@@ -559,6 +559,47 @@ export interface BusinessUser {
   } | null;
 }
 
+export interface PrepUsage {
+  activeUsersLast7Days: number;
+  activeUsersLast30Days: number;
+  plans: { total: number; users: number; bySource: Record<string, number>; byExam: Record<string, number> };
+  tasks: {
+    total: number;
+    completed: number;
+    completionPercent: number | null;
+    completedLast7Days: number;
+    revisions: number;
+    hoursStudied: number | null;
+    completedByCategory: Record<string, number>;
+  };
+  quizzes: {
+    quizzes: number;
+    tests: number;
+    submitted: number;
+    submittedLast7Days: number;
+    averageScorePercent: number | null;
+    testsByKind: Record<string, number>;
+    byExam: Record<string, number>;
+  };
+  flashcards: { total: number; users: number; reviews: number; mastered: number };
+  interviews: { total: number; completed: number; averageScorePercent: number | null; byKind: Record<string, number> };
+  applications: { total: number; users: number; byStage: Record<string, number> };
+}
+
+export interface PrepPayment {
+  id: string;
+  name: string | null;
+  email: string | null;
+  tier: string;
+  cycle: string;
+  amount: number;
+  status: 'created' | 'paid' | 'failed' | string;
+  paidVia: string | null;
+  orderId: string;
+  paymentId: string | null;
+  createdAt: string;
+}
+
 export interface PlatformBusiness {
   generatedAt: string;
   users: {
@@ -591,9 +632,15 @@ export interface PlatformBusiness {
     thisMonth: number;
     byMonth: Array<{ month: string; amount: number; payments: number }>;
     byPlan: Array<{ tier: string; cycle: string; amount: number; payments: number }>;
+    /** Checkout attempts by outcome: paid, failed, or created and never paid. */
+    ordersByStatus?: Record<string, number>;
   };
+  /** Product usage across every account. */
+  usage?: PrepUsage;
   /** Individual accounts. Only returned to super admins. */
   recentUsers?: BusinessUser[];
+  /** Individual checkout attempts. Only returned to super admins. */
+  recentPayments?: PrepPayment[];
   recentUsersLimit?: number;
   shares: { lifetime: ShareSplit; thisMonth: ShareSplit };
 }

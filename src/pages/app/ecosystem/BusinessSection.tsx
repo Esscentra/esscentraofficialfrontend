@@ -1,7 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  Activity,
   BadgeCheck,
+  BookOpen,
+  Briefcase,
+  ClipboardCheck,
   CreditCard,
+  Layers,
+  Mic,
+  Receipt,
   Hourglass,
   IndianRupee,
   PieChart,
@@ -22,6 +29,8 @@ import {
   getPlatformBusiness,
   type BusinessUser,
   type PlatformBusiness,
+  type PrepPayment,
+  type PrepUsage,
   type ShareSplit,
 } from '@/lib/ecosystemApi';
 import { ApiError } from '@/lib/api';
@@ -281,6 +290,8 @@ export function BusinessSection({ platformId, platformName, isSuperAdmin }: { pl
         </ChartFrame>
       </div>
 
+      {data.usage && <UsageSection usage={data.usage} orders={data.revenue.ordersByStatus} />}
+
       <div className="glass-card p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -433,6 +444,212 @@ export function BusinessSection({ platformId, platformName, isSuperAdmin }: { pl
           />
         </div>
       )}
+
+      {isSuperAdmin && data.recentPayments && <PaymentsTable payments={data.recentPayments} />}
     </section>
+  );
+}
+
+/* ------------------------------ product usage ------------------------------ */
+
+const pct = (value: number | null | undefined) => (value === null || value === undefined ? '—' : `${value}%`);
+const num = (value: number | null | undefined) => (value ?? 0).toLocaleString('en-IN');
+
+function Stat({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) {
+  return (
+    <div className="flex justify-between gap-3">
+      <dt className="text-slate-400">{label}</dt>
+      <dd className={cn('font-semibold tabular-nums text-white', tone)}>{value}</dd>
+    </div>
+  );
+}
+
+function Chips({ counts, label = humanize }: { counts: Record<string, number>; label?: (key: string) => string }) {
+  const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  if (!entries.length) return null;
+  return (
+    <div className="mt-3 flex flex-wrap gap-1.5 border-t border-white/5 pt-3">
+      {entries.map(([key, count]) => (
+        <span key={key} className="rounded-md bg-white/[0.06] px-2 py-0.5 text-[11px] text-slate-300">
+          {label(key)} · {count}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function UsageCard({ icon: Icon, title, subtitle, children }: { icon: typeof Users; title: string; subtitle: string; children: React.ReactNode }) {
+  return (
+    <div className="glass-card p-5">
+      <div className="flex items-center gap-2.5">
+        <span className="grid h-8 w-8 place-items-center rounded-lg bg-brand-500/15 text-brand-300 ring-1 ring-brand-500/25">
+          <Icon className="h-4 w-4" />
+        </span>
+        <div>
+          <h3 className="text-sm font-semibold text-white">{title}</h3>
+          <p className="text-xs text-slate-500">{subtitle}</p>
+        </div>
+      </div>
+      <div className="mt-4 text-sm">{children}</div>
+    </div>
+  );
+}
+
+function UsageSection({ usage, orders }: { usage: PrepUsage; orders?: Record<string, number> }) {
+  const { tasks, quizzes, flashcards, interviews, applications, plans } = usage;
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 className="text-base font-semibold text-white">Product usage</h2>
+          <p className="text-xs text-slate-500">What learners do in the app, across every account</p>
+        </div>
+        <p className="text-xs text-slate-400">
+          <Activity className="mr-1 inline h-3.5 w-3.5 text-emerald-300" />
+          <span className="font-semibold text-white">{num(usage.activeUsersLast7Days)}</span> active in 7 days ·{' '}
+          <span className="font-semibold text-white">{num(usage.activeUsersLast30Days)}</span> in 30 days
+        </p>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <UsageCard icon={ClipboardCheck} title="Study plans and tasks" subtitle={`${num(plans.total)} plans by ${num(plans.users)} learners`}>
+          <dl className="space-y-2">
+            <Stat label="Tasks completed" value={`${num(tasks.completed)} of ${num(tasks.total)}`} />
+            <Stat label="Completion rate" value={pct(tasks.completionPercent)} tone="text-emerald-300" />
+            <Stat label="Completed in 7 days" value={num(tasks.completedLast7Days)} />
+            <Stat label="Hours studied" value={num(tasks.hoursStudied)} />
+            <Stat label="Revision tasks" value={num(tasks.revisions)} />
+          </dl>
+          <Chips counts={tasks.completedByCategory} label={(k) => k} />
+        </UsageCard>
+
+        <UsageCard icon={BookOpen} title="Quizzes and mock tests" subtitle={`${num(quizzes.quizzes)} quizzes · ${num(quizzes.tests)} tests`}>
+          <dl className="space-y-2">
+            <Stat label="Submitted" value={num(quizzes.submitted)} />
+            <Stat label="Submitted in 7 days" value={num(quizzes.submittedLast7Days)} />
+            <Stat label="Average score" value={pct(quizzes.averageScorePercent)} tone="text-emerald-300" />
+          </dl>
+          <Chips counts={quizzes.testsByKind} label={(k) => `${humanize(k)} test`} />
+          <Chips counts={quizzes.byExam} label={(k) => k} />
+        </UsageCard>
+
+        <UsageCard icon={Mic} title="Mock interviews" subtitle="AI interviews with scored answers">
+          <dl className="space-y-2">
+            <Stat label="Started" value={num(interviews.total)} />
+            <Stat label="Completed" value={num(interviews.completed)} />
+            <Stat label="Average score" value={pct(interviews.averageScorePercent)} tone="text-emerald-300" />
+          </dl>
+          <Chips counts={interviews.byKind} />
+        </UsageCard>
+
+        <UsageCard icon={Layers} title="Flashcards" subtitle={`${num(flashcards.users)} learners use them`}>
+          <dl className="space-y-2">
+            <Stat label="Cards" value={num(flashcards.total)} />
+            <Stat label="Reviews" value={num(flashcards.reviews)} />
+            <Stat label="Mastered" value={num(flashcards.mastered)} tone="text-emerald-300" />
+          </dl>
+        </UsageCard>
+
+        <UsageCard icon={Briefcase} title="Job applications" subtitle={`${num(applications.users)} learners track jobs`}>
+          <dl className="space-y-2">
+            <Stat label="Applications tracked" value={num(applications.total)} />
+          </dl>
+          <Chips counts={applications.byStage} />
+        </UsageCard>
+
+        <UsageCard icon={Receipt} title="Checkouts" subtitle="Payment attempts by outcome">
+          <dl className="space-y-2">
+            <Stat label="Paid" value={num(orders?.paid)} tone="text-emerald-300" />
+            <Stat label="Failed" value={num(orders?.failed)} tone={orders?.failed ? 'text-rose-300' : undefined} />
+            <Stat label="Started, never paid" value={num(orders?.created)} tone="text-slate-400" />
+          </dl>
+          <Chips counts={plans.bySource} label={(k) => `${humanize(k)} plans`} />
+        </UsageCard>
+      </div>
+    </div>
+  );
+}
+
+/* -------------------------------- payments -------------------------------- */
+
+function PaymentsTable({ payments }: { payments: PrepPayment[] }) {
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('');
+  const rows = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return payments.filter(
+      (p) =>
+        (!status || p.status === status) &&
+        (!term || [p.name, p.email, p.orderId, p.paymentId].some((f) => f?.toLowerCase().includes(term))),
+    );
+  }, [payments, search, status]);
+
+  return (
+    <div className="glass-card p-5">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <span className="grid h-8 w-8 place-items-center rounded-lg bg-amber-500/15 text-amber-300 ring-1 ring-amber-400/25">
+            <Receipt className="h-4 w-4" />
+          </span>
+          <div>
+            <h3 className="text-sm font-semibold text-white">Payments</h3>
+            <p className="text-xs text-slate-500">{rows.length} shown · newest {payments.length} checkouts</p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+            <input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search name, email or id"
+              className="h-9 w-56 rounded-lg border border-white/10 bg-white/[0.05] pl-8 pr-3 text-xs text-slate-200 outline-none placeholder:text-slate-500 focus:border-brand-400/50"
+            />
+          </label>
+          <select
+            value={status}
+            onChange={(event) => setStatus(event.target.value)}
+            className="select-field h-9 rounded-lg border border-white/10 bg-white/[0.05] px-2 text-xs text-slate-200 outline-none"
+            aria-label="Filter by status"
+          >
+            <option value="">All outcomes</option>
+            <option value="paid">Paid</option>
+            <option value="failed">Failed</option>
+            <option value="created">Never paid</option>
+          </select>
+        </div>
+      </div>
+      <FinanceTable<PrepPayment>
+        rows={rows}
+        rowKey={(p) => p.id}
+        emptyTitle="No payments match"
+        maxHeight={480}
+        columns={[
+          {
+            key: 'user',
+            header: 'Learner',
+            render: (p) => (
+              <div className="min-w-0">
+                <p className="truncate font-medium text-white">{p.name || '—'}</p>
+                <p className="truncate text-xs text-slate-500">{p.email}</p>
+              </div>
+            ),
+          },
+          { key: 'plan', header: 'Plan', render: (p) => <span className="text-xs text-slate-300">{humanize(p.tier)} · {p.cycle}</span> },
+          { key: 'amount', header: 'Amount', numeric: true, render: (p) => <span className="font-semibold text-white">{inr(p.amount)}</span> },
+          {
+            key: 'status',
+            header: 'Outcome',
+            render: (p) => (
+              <Pill tone={p.status === 'paid' ? 'green' : p.status === 'failed' ? 'red' : 'gray'}>
+                {p.status === 'created' ? 'Never paid' : humanize(p.status)}
+              </Pill>
+            ),
+          },
+          { key: 'ref', header: 'Reference', hideOnMobile: true, render: (p) => <span className="font-mono text-[11px] text-slate-400">{p.paymentId ?? p.orderId}</span> },
+          { key: 'date', header: 'Date', hideOnMobile: true, render: (p) => <span className="whitespace-nowrap text-slate-400">{formatDateTime(p.createdAt)}</span> },
+        ]}
+      />
+    </div>
   );
 }
