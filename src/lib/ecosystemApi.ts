@@ -605,3 +605,122 @@ export async function getPlatformBusiness(id: string) {
   );
   return data.data;
 }
+
+/* ------------------------- WhereIsMyBus business ------------------------- */
+
+interface WimbPerson {
+  userId: string | null;
+  name: string | null;
+  email: string | null;
+  /** Masked: only the last four digits are shown. */
+  phone: string | null;
+}
+
+export interface WimbRider {
+  id: string;
+  name: string | null;
+  email: string | null;
+  phone: string | null;
+  signIn: string[];
+  status: 'active' | 'deactivated';
+  referralCode: string;
+  referredBy: string | null;
+  referrals: number;
+  joinedAt: string;
+  lastSeenAt: string;
+}
+
+export interface WimbPayment extends WimbPerson {
+  id: string;
+  ticketId: string;
+  amount: number;
+  method: string;
+  status: 'paid' | 'failed' | 'refunded';
+  testMode: boolean;
+  razorpayPaymentId: string | null;
+  createdAt: string;
+}
+
+export interface WimbTicket extends WimbPerson {
+  id: string;
+  pax: number;
+  fare: number;
+  method: string;
+  route: { number: string; headsign: string; type: string; from: string; to: string } | null;
+  createdAt: string;
+}
+
+export interface WimbSupport extends WimbPerson {
+  id: string;
+  subject: string;
+  message: string;
+  status: 'open' | 'closed';
+  createdAt: string;
+}
+
+export interface WimbBusiness {
+  kind: 'whereismybus';
+  generatedAt: string;
+  currency: string;
+  users: {
+    total: number;
+    active: number;
+    deactivated: number;
+    withGoogle: number;
+    withPhone: number;
+    referred: number;
+    activeLast7Days: number;
+    activeLast30Days: number;
+    signupsThisMonth: number;
+    signupsByMonth: Array<{ month: string; count: number }>;
+  };
+  revenue: {
+    total: number;
+    payments: number;
+    thisMonth: number;
+    paymentsThisMonth: number;
+    payingUsers: number;
+    averageTicket: number;
+    refunded: { count: number; amount: number };
+    failed: number;
+    testMode: { count: number; amount: number };
+    byMethod: Record<string, number>;
+    byMonth: Array<{ month: string; amount: number }>;
+  };
+  tickets: {
+    total: number;
+    passengers: number;
+    faresIssued: number;
+    thisMonth: number;
+    passengersThisMonth: number;
+    byServiceType: Record<string, number>;
+    byMonth: Array<{ month: string; count: number }>;
+  };
+  journeys: {
+    total: number;
+    thisMonth: number;
+    ridersLast30Days: number;
+    bySource: Record<string, number>;
+    byMonth: Array<{ month: string; count: number }>;
+    topRoutes: Array<{ route: string | null; headsign: string | null; type: string | null; journeys: number }>;
+  };
+  engagement: { activeTripShares: number; activeStopAlerts: number; busReportsLast7Days: number };
+  safety: { activeReports: number; byKind: Record<string, number> };
+  support: { open: number; closed: number };
+  /** The lists of people are only returned to super admins. */
+  recentUsersLimit?: number;
+  recentUsers?: WimbRider[];
+  recentPayments?: WimbPayment[];
+  recentTickets?: WimbTicket[];
+  supportRequests?: WimbSupport[];
+  shares: { lifetime: ShareSplit; thisMonth: ShareSplit };
+}
+
+/** The same endpoint as getPlatformBusiness, for the WhereIsMyBus sub-product. */
+export async function getWimbBusiness(id: string) {
+  const { data } = await api.get<ApiEnvelope<WimbBusiness>>(
+    `${BASE}/platforms/${id}/business`,
+    LIVE_TIMEOUT,
+  );
+  return data.data;
+}

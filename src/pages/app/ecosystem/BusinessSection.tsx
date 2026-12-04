@@ -59,7 +59,7 @@ function planLabel(plan: string): string {
   return plan === 'free_trial' ? 'Free trial' : humanize(plan);
 }
 
-function monthShort(key: string): string {
+export function monthShort(key: string): string {
   const [year, month] = key.split('-').map(Number) as [number, number];
   return new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString('en-IN', {
     month: 'short',
@@ -73,7 +73,7 @@ function daysUntil(value?: string | null): number | null {
   return Math.ceil((new Date(value).getTime() - Date.now()) / 86_400_000);
 }
 
-function Card({ title, subtitle, children, className }: { title: string; subtitle?: string; children: React.ReactNode; className?: string }) {
+export function Card({ title, subtitle, children, className }: { title: string; subtitle?: string; children: React.ReactNode; className?: string }) {
   return (
     <div className={cn('glass-card p-5', className)}>
       <h3 className="text-sm font-semibold text-white">{title}</h3>
@@ -84,7 +84,7 @@ function Card({ title, subtitle, children, className }: { title: string; subtitl
 }
 
 /** The two-tier split of one amount of revenue, as a statement. */
-function ShareStatement({ split }: { split: ShareSplit }) {
+export function ShareStatement({ split }: { split: ShareSplit }) {
   const row = (name: string, percent: number, amount: number, tone: string, indent = false) => (
     <li key={`${name}-${percent}`} className={cn('flex items-center gap-3 py-2', indent && 'pl-5')}>
       <span className={cn('h-2 w-2 shrink-0 rounded-full', tone)} />

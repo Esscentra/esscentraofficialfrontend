@@ -35,6 +35,7 @@ import { Input } from '@/components/ui/Input';
 import { useToast } from '@/components/ui/Toast';
 import { PlatformLogo } from '@/components/PlatformLogo';
 import { BusinessSection } from './BusinessSection';
+import { WimbBusinessSection } from './WimbBusinessSection';
 import { useAuth } from '@/context/AuthContext';
 import {
   connectPlatformLive,
@@ -901,7 +902,11 @@ export default function PlatformDashboard() {
       </div>
 
       {/* ------------------------------- business ------------------------------ */}
-      <BusinessSection platformId={row.id} platformName={row.name} isSuperAdmin={isSuperAdmin} />
+      {row.slug === 'whereismybus' ? (
+        <WimbBusinessSection platformId={row.id} platformName={row.name} isSuperAdmin={isSuperAdmin} />
+      ) : (
+        <BusinessSection platformId={row.id} platformName={row.name} isSuperAdmin={isSuperAdmin} />
+      )}
 
       {/* -------------------------------- ledger ------------------------------- */}
       <h2 className="-mb-2 text-base font-semibold text-white">Ledger</h2>
