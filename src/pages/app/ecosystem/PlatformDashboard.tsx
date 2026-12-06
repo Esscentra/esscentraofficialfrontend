@@ -66,7 +66,7 @@ import { cn, getErrorMessage, isSuperAdminRole } from '@/lib/utils';
  * ============================================================================
  */
 
-const DEFAULT_PREP_API = 'https://esscentra-prep-be.onrender.com/api';
+const DEFAULT_PREP_API = 'https://prepapi.esscentra.in/api';
 
 const STATUS_TONE: Record<PlatformStatus, 'green' | 'blue' | 'amber' | 'gray'> = {
   ACTIVE: 'green',

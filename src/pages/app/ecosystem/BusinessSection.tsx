@@ -211,7 +211,7 @@ export function BusinessSection({ platformId, platformName, isSuperAdmin }: { pl
           icon={Users}
           label="Users"
           value={data.users.total.toLocaleString('en-IN')}
-          hint={`${data.users.signupsThisMonth} joined this month · ${data.users.verified} verified`}
+          hint={`${data.users.signupsThisMonth} joined this month · ${data.users.verified} verified · ${data.users.paying} paying${data.users.legacy ? ` · ${data.users.legacy} legacy` : ''}`}
           tone="brand"
         />
         <FinanceCard
@@ -264,6 +264,7 @@ export function BusinessSection({ platformId, platformName, isSuperAdmin }: { pl
             {['monthly', 'quarterly', 'yearly'].map((cycle) => (
               <div key={cycle} className="flex justify-between"><dt className="text-slate-400">Billed {cycle}</dt><dd className="font-semibold text-white">{data.subscriptions.activeByCycle[cycle] ?? 0}</dd></div>
             ))}
+            <Chips counts={data.subscriptions.byStatus ?? {}} label={(k) => `${humanize(k)} subscriptions`} />
             {data.subscriptions.activeTestMode > 0 && (
               <p className="border-t border-white/5 pt-3 text-xs text-slate-500">
                 {data.subscriptions.activeTestMode} test-mode activations are not counted.
@@ -289,6 +290,23 @@ export function BusinessSection({ platformId, platformName, isSuperAdmin }: { pl
           />
         </ChartFrame>
       </div>
+
+      <Card title="Revenue by plan" subtitle="Paid checkouts, all time, by tier and billing cycle">
+        {data.revenue.byPlan.length ? (
+          <ul className="divide-y divide-white/5 text-sm">
+            {[...data.revenue.byPlan].sort((a, b) => b.amount - a.amount).map((row) => (
+              <li key={`${row.tier}-${row.cycle}`} className="flex items-center gap-3 py-2">
+                <Pill tone={PLAN_TONE[row.tier] ?? 'gray'}>{humanize(row.tier)}</Pill>
+                <span className="flex-1 text-slate-400">Billed {row.cycle}</span>
+                <span className="text-xs tabular-nums text-slate-500">{row.payments} payment{row.payments === 1 ? '' : 's'}</span>
+                <span className="w-24 text-right font-semibold tabular-nums text-white">{inr(row.amount)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="py-6 text-center text-sm text-slate-500">No paid plans yet.</p>
+        )}
+      </Card>
 
       {data.usage && <UsageSection usage={data.usage} orders={data.revenue.ordersByStatus} />}
 
@@ -521,6 +539,8 @@ function UsageSection({ usage, orders }: { usage: PrepUsage; orders?: Record<str
             <Stat label="Revision tasks" value={num(tasks.revisions)} />
           </dl>
           <Chips counts={tasks.completedByCategory} label={(k) => k} />
+          <Chips counts={plans.byExam} label={(k) => `${k} plans`} />
+          <Chips counts={plans.bySource} label={(k) => `${humanize(k)} plans`} />
         </UsageCard>
 
         <UsageCard icon={BookOpen} title="Quizzes and mock tests" subtitle={`${num(quizzes.quizzes)} quizzes · ${num(quizzes.tests)} tests`}>
@@ -563,7 +583,6 @@ function UsageSection({ usage, orders }: { usage: PrepUsage; orders?: Record<str
             <Stat label="Failed" value={num(orders?.failed)} tone={orders?.failed ? 'text-rose-300' : undefined} />
             <Stat label="Started, never paid" value={num(orders?.created)} tone="text-slate-400" />
           </dl>
-          <Chips counts={plans.bySource} label={(k) => `${humanize(k)} plans`} />
         </UsageCard>
       </div>
     </div>
@@ -646,7 +665,12 @@ function PaymentsTable({ payments }: { payments: PrepPayment[] }) {
               </Pill>
             ),
           },
-          { key: 'ref', header: 'Reference', hideOnMobile: true, render: (p) => <span className="font-mono text-[11px] text-slate-400">{p.paymentId ?? p.orderId}</span> },
+          { key: 'ref', header: 'Reference', hideOnMobile: true, render: (p) => (
+              <span className="font-mono text-[11px] text-slate-400">
+                {p.paymentId ?? p.orderId}
+                {p.paidVia && <span className="block font-sans text-slate-500">via {humanize(p.paidVia)}</span>}
+              </span>
+            ) },
           { key: 'date', header: 'Date', hideOnMobile: true, render: (p) => <span className="whitespace-nowrap text-slate-400">{formatDateTime(p.createdAt)}</span> },
         ]}
       />
