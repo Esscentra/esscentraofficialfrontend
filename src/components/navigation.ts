@@ -7,6 +7,7 @@ import {
   FileText,
   FolderArchive,
   FolderKanban,
+  GraduationCap,
   Github,
   HandCoins,
   History,
@@ -125,6 +126,7 @@ export const NAV_SECTIONS: NavSection[] = [
     label: 'Sales',
     items: [
       { to: '/app/inquiries', label: 'Inquiries', icon: MessageSquare, access: 'staff' },
+      { to: '/app/academy/applications', label: 'Academy', icon: GraduationCap, access: 'staff' },
       { to: '/app/leads', label: 'Leads', icon: Users, access: 'staff' },
       { to: '/app/opportunities', label: 'Opportunities', icon: Target, access: 'staff' },
       { to: '/app/accounts', label: 'Accounts', icon: Building, access: 'staff' },

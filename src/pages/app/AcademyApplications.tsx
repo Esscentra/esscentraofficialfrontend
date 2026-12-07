@@ -1,0 +1,221 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { AlertTriangle, GraduationCap, Search } from 'lucide-react';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { DataTable, type Column } from '@/components/ui/DataTable';
+import { Input } from '@/components/ui/Input';
+import { Button } from '@/components/ui/Button';
+import { StatusBadge } from '@/components/ui/StatusBadge';
+import { LoadingCard } from '@/components/ui/LoadingCard';
+import { useToast } from '@/components/ui/Toast';
+import { cn, getErrorMessage } from '@/lib/utils';
+import { formatDate } from '@/lib/format';
+import {
+  APPLICATION_STATUSES,
+  COURSE_LABEL,
+  STATUS_LABEL,
+  STATUS_TONE,
+  assigneeName,
+  labelOf,
+  listApplications,
+  type ApplicationStatus,
+  type ApplicationSummary,
+  type CoursePreference,
+} from '@/lib/academyApi';
+
+const PAGE_SIZE = 25;
+
+const COURSE_FILTERS: { key: CoursePreference | ''; label: string }[] = [
+  { key: '', label: 'All programs' },
+  { key: 'website', label: COURSE_LABEL.website },
+  { key: 'application', label: COURSE_LABEL.application },
+  { key: 'guidance', label: COURSE_LABEL.guidance },
+];
+
+/** Applications from esscentra.in/academy/apply, newest first. */
+export default function AcademyApplicationsPage() {
+  const toast = useToast();
+  const navigate = useNavigate();
+
+  const [items, setItems] = useState<ApplicationSummary[]>([]);
+  const [counts, setCounts] = useState<Partial<Record<ApplicationStatus, number>>>({});
+  const [total, setTotal] = useState(0);
+  const [pages, setPages] = useState(1);
+  const [page, setPage] = useState(1);
+  const [status, setStatus] = useState<ApplicationStatus | ''>('');
+  const [course, setCourse] = useState<CoursePreference | ''>('');
+  const [search, setSearch] = useState('');
+  const [query, setQuery] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(() => {
+    setLoading(true);
+    listApplications({ status, course, search: query, page, limit: PAGE_SIZE })
+      .then((res) => {
+        setItems(res.items);
+        setTotal(res.total);
+        setPages(res.pages);
+        setCounts(res.statusCounts ?? {});
+      })
+      .catch((e) => toast.error('Could not load applications', getErrorMessage(e)))
+      .finally(() => setLoading(false));
+  }, [status, course, query, page, toast]);
+
+  useEffect(load, [load]);
+
+  // Debounce the search box so each keystroke isn't a request.
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      setQuery(search.trim());
+      setPage(1);
+    }, 350);
+    return () => window.clearTimeout(t);
+  }, [search]);
+
+  const allCount = Object.values(counts).reduce((s, n) => s + (n ?? 0), 0);
+  const newCount = counts.NEW ?? 0;
+  const filtered = !!(query || status || course);
+
+  const columns: Column<ApplicationSummary>[] = [
+    {
+      key: 'applicant',
+      header: 'Applicant',
+      render: (a) => (
+        <div className="min-w-0">
+          <p className="flex items-center gap-1.5 font-medium text-white">
+            {a.fullName}
+            {a.possibleDuplicate && (
+              <span title="The same email applied in the previous 30 days" className="text-amber-400">
+                <AlertTriangle className="h-3.5 w-3.5" aria-label="Possible duplicate" />
+              </span>
+            )}
+          </p>
+          <p className="truncate text-xs text-slate-400">{a.email}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'ref',
+      header: 'Reference',
+      render: (a) => <span className="whitespace-nowrap font-mono text-xs text-slate-300">{a.applicationReference}</span>,
+    },
+    { key: 'course', header: 'Program', render: (a) => COURSE_LABEL[a.course] ?? a.course },
+    { key: 'city', header: 'City', render: (a) => a.city || '—' },
+    { key: 'fee', header: 'Fee ready', render: (a) => labelOf('feeReadiness', a.feeReadiness) },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (a) => <StatusBadge tone={STATUS_TONE[a.status]}>{STATUS_LABEL[a.status]}</StatusBadge>,
+    },
+    { key: 'owner', header: 'Owner', render: (a) => assigneeName(a.assignedTo) || <span className="text-slate-500">—</span> },
+    { key: 'createdAt', header: 'Received', className: 'whitespace-nowrap', render: (a) => formatDate(a.createdAt) },
+  ];
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Academy"
+        title="Applications"
+        subtitle={
+          newCount > 0
+            ? `Applications from esscentra.in/academy/apply. ${newCount} new to review.`
+            : 'Applications from esscentra.in/academy/apply.'
+        }
+      />
+
+      {/* ------------------------------- filters ------------------------------- */}
+      <div className="mb-3 flex flex-wrap gap-1" role="tablist" aria-label="Filter by status">
+        {[{ key: '' as const, label: 'All', n: allCount }, ...APPLICATION_STATUSES.map((s) => ({ key: s, label: STATUS_LABEL[s], n: counts[s] ?? 0 }))].map(
+          (tab) => (
+            <button
+              key={tab.key || 'all'}
+              type="button"
+              role="tab"
+              aria-selected={status === tab.key}
+              onClick={() => {
+                setStatus(tab.key);
+                setPage(1);
+              }}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition',
+                status === tab.key ? 'bg-white/[0.1] text-white' : 'text-slate-400 hover:bg-white/[0.05] hover:text-white',
+              )}
+            >
+              {tab.label}
+              <span className="rounded-md bg-white/[0.07] px-1.5 py-0.5 text-[10px] tabular-nums text-slate-300">{tab.n}</span>
+            </button>
+          ),
+        )}
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-1">
+          {COURSE_FILTERS.map((c) => (
+            <button
+              key={c.key || 'all'}
+              type="button"
+              aria-pressed={course === c.key}
+              onClick={() => {
+                setCourse(c.key);
+                setPage(1);
+              }}
+              className={cn(
+                'rounded-lg px-3 py-1.5 text-xs font-semibold ring-1 ring-inset transition',
+                course === c.key
+                  ? 'bg-brand-500/15 text-brand-200 ring-brand-500/30'
+                  : 'text-slate-400 ring-white/10 hover:bg-white/[0.05] hover:text-white',
+              )}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+        <div className="w-full sm:w-72">
+          <Input
+            label=""
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search name, email, phone…"
+            aria-label="Search by name, email, phone, city or reference"
+            icon={<Search />}
+          />
+        </div>
+      </div>
+
+      {loading ? (
+        <LoadingCard label="Loading applications…" />
+      ) : items.length === 0 ? (
+        <EmptyState
+          icon={GraduationCap}
+          title={filtered ? 'Nothing matches' : 'No applications yet'}
+          description={
+            filtered
+              ? 'Try a different search, program or status.'
+              : 'Applications submitted at esscentra.in/academy/apply will appear here automatically.'
+          }
+        />
+      ) : (
+        <>
+          <DataTable columns={columns} rows={items} onRowClick={(a) => navigate(`/app/academy/applications/${a.id}`)} />
+
+          {pages > 1 && (
+            <div className="mt-4 flex items-center justify-between gap-3">
+              <p className="text-xs text-slate-500">
+                Page {page} of {pages} · {total.toLocaleString()} applications
+              </p>
+              <div className="flex gap-2">
+                <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
+                  Previous
+                </Button>
+                <Button size="sm" variant="secondary" disabled={page >= pages} onClick={() => setPage((p) => Math.min(pages, p + 1))}>
+                  Next
+                </Button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

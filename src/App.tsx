@@ -31,6 +31,8 @@ const TaskDetailPage = lazy(() => import('./pages/app/TaskDetail'));
 const AccountsPage = lazy(() => import('./pages/app/Accounts'));
 const ContactsPage = lazy(() => import('./pages/app/Contacts'));
 const InquiriesPage = lazy(() => import('./pages/app/Inquiries'));
+const AcademyApplicationsPage = lazy(() => import('./pages/app/AcademyApplications'));
+const AcademyApplicationDetailPage = lazy(() => import('./pages/app/AcademyApplicationDetail'));
 const BlogPage = lazy(() => import('./pages/app/Blog'));
 const BlogEditorPage = lazy(() => import('./pages/app/BlogEditor'));
 const NewsletterPage = lazy(() => import('./pages/app/Newsletter'));
@@ -268,6 +270,8 @@ export default function App() {
         <Route path="tasks/:id" element={<StaffRoute><TaskDetailPage /></StaffRoute>} />
         <Route path="contacts" element={<StaffRoute><ContactsPage /></StaffRoute>} />
         <Route path="inquiries" element={<StaffRoute><InquiriesPage /></StaffRoute>} />
+        <Route path="academy/applications" element={<StaffRoute><AcademyApplicationsPage /></StaffRoute>} />
+        <Route path="academy/applications/:id" element={<StaffRoute><AcademyApplicationDetailPage /></StaffRoute>} />
         {/* Blog is admin-only: the listing endpoint is admin-gated, and only
             ADMIN / SUPER_ADMIN may write to the public site. */}
         <Route path="blog" element={<AdminRoute><BlogPage /></AdminRoute>} />
