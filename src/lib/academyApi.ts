@@ -280,8 +280,16 @@ export async function listApplications(q: ApplicationQuery = {}): Promise<Applic
 }
 
 /** GET /academy/applications/:id (staff) — every answer. */
+/** A MongoDB id. The id comes from the page URL, so it is checked before it goes into an API path. */
+export const isApplicationId = (id: string) => /^[a-f0-9]{24}$/i.test(id);
+
+const applicationPath = (id: string) => {
+  if (!isApplicationId(id)) throw new Error('Invalid application id.');
+  return `/academy/applications/${encodeURIComponent(id)}`;
+};
+
 export async function getApplication(id: string): Promise<AcademyApplication> {
-  const { data } = await api.get<ApiResponse<AcademyApplication>>(`/academy/applications/${id}`);
+  const { data } = await api.get<ApiResponse<AcademyApplication>>(applicationPath(id));
   return data.data;
 }
 
@@ -296,6 +304,6 @@ export interface ApplicationUpdate {
 
 /** PATCH /academy/applications/:id (staff). */
 export async function updateApplication(id: string, patch: ApplicationUpdate): Promise<AcademyApplication> {
-  const { data } = await api.patch<ApiResponse<AcademyApplication>>(`/academy/applications/${id}`, patch);
+  const { data } = await api.patch<ApiResponse<AcademyApplication>>(applicationPath(id), patch);
   return data.data;
 }

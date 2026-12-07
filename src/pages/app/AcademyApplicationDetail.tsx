@@ -19,6 +19,7 @@ import {
   STATUS_TONE,
   assigneeName,
   getApplication,
+  isApplicationId,
   labelOf,
   labelsOf,
   rupeesFromPaise,
@@ -78,6 +79,12 @@ export default function AcademyApplicationDetailPage() {
 
   useEffect(() => {
     let on = true;
+    // Anything but a real id is a bad link: never put it into an API path.
+    if (!isApplicationId(id)) {
+      setMissing(true);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     getApplication(id)
       .then((a) => on && sync(a))
