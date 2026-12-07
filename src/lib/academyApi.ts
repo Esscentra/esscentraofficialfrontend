@@ -50,6 +50,28 @@ export const STATUS_TONE: Record<ApplicationStatus, Tone> = {
 
 export type CoursePreference = 'website' | 'application' | 'guidance';
 
+/** Course fee paid through Razorpay. NOT_REQUIRED: applications made before online payment. */
+export const PAYMENT_STATUSES = ['PAID', 'PENDING', 'FAILED', 'NOT_REQUIRED'] as const;
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+
+export const PAYMENT_LABEL: Record<PaymentStatus, string> = {
+  PAID: 'Paid',
+  PENDING: 'Payment pending',
+  FAILED: 'Payment failed',
+  NOT_REQUIRED: 'Before online payment',
+};
+
+export const PAYMENT_TONE: Record<PaymentStatus, Tone> = {
+  PAID: 'green',
+  PENDING: 'amber',
+  FAILED: 'red',
+  NOT_REQUIRED: 'gray',
+};
+
+/** Where an applicant can finish paying: the public apply page, with the reference filled in. */
+export const paymentLink = (reference: string) =>
+  `https://www.esscentra.in/academy/apply?pay=${encodeURIComponent(reference)}`;
+
 export const COURSE_LABEL: Record<CoursePreference, string> = {
   website: 'Website Builder',
   application: 'Application Builder',
@@ -98,12 +120,13 @@ export const labelOf = (set: keyof typeof OPTION_LABELS | string, value?: string
 export const labelsOf = (set: string, values?: string[] | null) =>
   values?.length ? values.map((v) => labelOf(set, v)).join(', ') : '—';
 
-/** The seven required confirmations, in the order the form shows them. */
+/** The seven required confirmations, in the order the form shows them. The first and
+    fourth were reworded when the fee moved online (consent version 2026-12-v3). */
 export const ACKNOWLEDGEMENT_LABELS: Record<string, string> = {
-  applicationAcknowledgement: 'Application does not guarantee admission',
+  applicationAcknowledgement: 'Admission and seat terms',
   subscriptionAcknowledgement: 'Claude Pro is purchased separately',
   extensionAcknowledgement: 'One-month plan may be extended',
-  refundPolicyAcknowledgement: 'Fees non-refundable after confirmed enrollment',
+  refundPolicyAcknowledgement: 'Refund policy',
   learningCommitmentAcknowledgement: 'Active participation and assignments',
   dataProcessingConsent: 'Consent to processing and contact',
   informationAccuracy: 'Information is accurate',
@@ -139,6 +162,8 @@ export interface ApplicationSummary {
   course: CoursePreference;
   feeReadiness?: string;
   startPeriod?: string;
+  payment: PaymentStatus;
+  amountPaise?: number;
 }
 
 export interface StatusChange {
@@ -183,20 +208,21 @@ export interface AcademyApplication {
   };
   coursePreference: { selectedCourse: CoursePreference; pricingVersion: string };
   pricingSnapshot: { courseFeePaise?: number; claudeProMonthlyPaise: number; pricingVersion: string; currency: 'INR' };
-  learningObjectives: {
-    motivation: string;
-    projectIdea: string;
+  /** v1 only. */
+  learningObjectives?: {
+    motivation?: string;
+    projectIdea?: string;
     businessIdea?: string;
     technicalChallenges?: string;
     expectedOutcome?: string;
-    primaryObjectives: string[];
+    primaryObjectives?: string[];
     primaryObjectiveOther?: string;
   };
   availability: {
     timezone: string;
     saturdaySlots: string[];
     mondaySlots: string[];
-    flexibleTiming: boolean;
+    flexibleTiming?: boolean;
     customTiming?: string;
     bothDaysAvailability: string;
     weeklyPracticeHours: string;
@@ -204,10 +230,11 @@ export interface AcademyApplication {
     preferredStartPeriod: string;
   };
   financialReadiness: {
-    courseFeeReadiness: string;
+    /** v1 only, like enrollmentReadiness: the fee is now paid when applying. */
+    courseFeeReadiness?: string;
     claudeSubscriptionReadiness: string;
     additionalCostAcknowledgement: string;
-    enrollmentReadiness: string;
+    enrollmentReadiness?: string;
   };
   consent: Record<string, boolean | string | undefined> & {
     optionalMarketingConsent: boolean;
@@ -215,6 +242,18 @@ export interface AcademyApplication {
     consentedAt: string;
   };
   attribution: { source: string; utmSource?: string; utmMedium?: string; utmCampaign?: string; utmContent?: string };
+  /** Missing on v1 applications. */
+  payment?: {
+    status: PaymentStatus;
+    provider?: 'razorpay';
+    amountPaise?: number;
+    currency?: 'INR';
+    orderId?: string;
+    paymentId?: string;
+    method?: string;
+    paidAt?: string;
+    lastError?: string;
+  };
   status: ApplicationStatus;
   statusHistory: StatusChange[];
   assignedTo?: Assignee | null;
@@ -246,6 +285,7 @@ interface RawSummary {
   coursePreference?: { selectedCourse?: CoursePreference };
   financialReadiness?: { courseFeeReadiness?: string };
   availability?: { preferredStartPeriod?: string };
+  payment?: { status?: PaymentStatus; amountPaise?: number };
 }
 
 const mapSummary = (r: RawSummary): ApplicationSummary => ({
@@ -262,11 +302,14 @@ const mapSummary = (r: RawSummary): ApplicationSummary => ({
   course: r.coursePreference?.selectedCourse ?? 'guidance',
   feeReadiness: r.financialReadiness?.courseFeeReadiness,
   startPeriod: r.availability?.preferredStartPeriod,
+  payment: r.payment?.status ?? 'NOT_REQUIRED',
+  amountPaise: r.payment?.amountPaise,
 });
 
 export interface ApplicationQuery {
   status?: ApplicationStatus | '';
   course?: CoursePreference | '';
+  payment?: PaymentStatus | '';
   search?: string;
   page?: number;
   limit?: number;

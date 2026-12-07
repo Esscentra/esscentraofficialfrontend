@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Field';
 import { Button } from '@/components/ui/Button';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { LoadingCard } from '@/components/ui/LoadingCard';
@@ -14,14 +15,18 @@ import { formatDate } from '@/lib/format';
 import {
   APPLICATION_STATUSES,
   COURSE_LABEL,
+  PAYMENT_LABEL,
+  PAYMENT_STATUSES,
+  PAYMENT_TONE,
   STATUS_LABEL,
   STATUS_TONE,
   assigneeName,
-  labelOf,
   listApplications,
+  rupeesFromPaise,
   type ApplicationStatus,
   type ApplicationSummary,
   type CoursePreference,
+  type PaymentStatus,
 } from '@/lib/academyApi';
 
 const PAGE_SIZE = 25;
@@ -45,13 +50,14 @@ export default function AcademyApplicationsPage() {
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState<ApplicationStatus | ''>('');
   const [course, setCourse] = useState<CoursePreference | ''>('');
+  const [payment, setPayment] = useState<PaymentStatus | ''>('');
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(() => {
     setLoading(true);
-    listApplications({ status, course, search: query, page, limit: PAGE_SIZE })
+    listApplications({ status, course, payment, search: query, page, limit: PAGE_SIZE })
       .then((res) => {
         setItems(res.items);
         setTotal(res.total);
@@ -60,7 +66,7 @@ export default function AcademyApplicationsPage() {
       })
       .catch((e) => toast.error('Could not load applications', getErrorMessage(e)))
       .finally(() => setLoading(false));
-  }, [status, course, query, page, toast]);
+  }, [status, course, payment, query, page, toast]);
 
   useEffect(load, [load]);
 
@@ -75,7 +81,7 @@ export default function AcademyApplicationsPage() {
 
   const allCount = Object.values(counts).reduce((s, n) => s + (n ?? 0), 0);
   const newCount = counts.NEW ?? 0;
-  const filtered = !!(query || status || course);
+  const filtered = !!(query || status || course || payment);
 
   const columns: Column<ApplicationSummary>[] = [
     {
@@ -102,7 +108,16 @@ export default function AcademyApplicationsPage() {
     },
     { key: 'course', header: 'Program', render: (a) => COURSE_LABEL[a.course] ?? a.course },
     { key: 'city', header: 'City', render: (a) => a.city || '—' },
-    { key: 'fee', header: 'Fee ready', render: (a) => labelOf('feeReadiness', a.feeReadiness) },
+    {
+      key: 'payment',
+      header: 'Payment',
+      render: (a) => (
+        <span className="inline-flex flex-col items-start gap-0.5">
+          <StatusBadge tone={PAYMENT_TONE[a.payment]}>{PAYMENT_LABEL[a.payment]}</StatusBadge>
+          {a.payment === 'PAID' && a.amountPaise ? <span className="text-xs text-slate-400">{rupeesFromPaise(a.amountPaise)}</span> : null}
+        </span>
+      ),
+    },
     {
       key: 'status',
       header: 'Status',
@@ -171,6 +186,19 @@ export default function AcademyApplicationsPage() {
             </button>
           ))}
         </div>
+        <div className="flex w-full flex-wrap items-end gap-3 sm:w-auto">
+        <div className="w-full sm:w-48">
+          <Select
+            label=""
+            aria-label="Filter by payment"
+            value={payment}
+            onChange={(e) => {
+              setPayment(e.target.value as PaymentStatus | '');
+              setPage(1);
+            }}
+            options={[{ value: '', label: 'All payments' }, ...PAYMENT_STATUSES.map((s) => ({ value: s, label: PAYMENT_LABEL[s] }))]}
+          />
+        </div>
         <div className="w-full sm:w-72">
           <Input
             label=""
@@ -180,6 +208,7 @@ export default function AcademyApplicationsPage() {
             aria-label="Search by name, email, phone, city or reference"
             icon={<Search />}
           />
+        </div>
         </div>
       </div>
 
@@ -191,7 +220,7 @@ export default function AcademyApplicationsPage() {
           title={filtered ? 'Nothing matches' : 'No applications yet'}
           description={
             filtered
-              ? 'Try a different search, program or status.'
+              ? 'Try a different search, program, payment or status.'
               : 'Applications submitted at esscentra.in/academy/apply will appear here automatically.'
           }
         />

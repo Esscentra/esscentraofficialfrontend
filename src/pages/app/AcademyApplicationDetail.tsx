@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, Check, Mail, Phone, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Check, Copy, Mail, Phone, X } from 'lucide-react';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { LoadingCard } from '@/components/ui/LoadingCard';
 import { Button } from '@/components/ui/Button';
@@ -15,6 +15,8 @@ import {
   ACKNOWLEDGEMENT_LABELS,
   APPLICATION_STATUSES,
   COURSE_LABEL,
+  PAYMENT_LABEL,
+  PAYMENT_TONE,
   STATUS_LABEL,
   STATUS_TONE,
   assigneeName,
@@ -22,6 +24,7 @@ import {
   isApplicationId,
   labelOf,
   labelsOf,
+  paymentLink,
   rupeesFromPaise,
   updateApplication,
   type AcademyApplication,
@@ -39,13 +42,15 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** One answer. `wide` spans both columns, for free-text answers. */
+/** One answer. `wide` spans both columns, for free-text answers. Unanswered
+    questions are hidden: newer applications don't ask some v1 questions. */
 function Field({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
-  const empty = children === undefined || children === null || children === '';
+  const empty = children === undefined || children === null || children === '' || children === '—';
+  if (empty) return null;
   return (
     <div className={wide ? 'sm:col-span-2' : undefined}>
       <dt className="text-xs text-slate-500">{label}</dt>
-      <dd className="mt-1 whitespace-pre-wrap break-words text-sm text-white">{empty ? '—' : children}</dd>
+      <dd className="mt-1 whitespace-pre-wrap break-words text-sm text-white">{children}</dd>
     </div>
   );
 }
@@ -140,7 +145,10 @@ export default function AcademyApplicationDetailPage() {
 
   const p = app.personalInformation;
   const t = app.technicalBackground;
-  const o = app.learningObjectives;
+  const o = app.learningObjectives ?? {};
+  const hasGoals = !!(o.motivation || o.projectIdea || o.businessIdea || o.technicalChallenges || o.expectedOutcome || o.primaryObjectives?.length);
+  const pay = app.payment;
+  const payStatus = pay?.status ?? 'NOT_REQUIRED';
   const av = app.availability;
   const f = app.financialReadiness;
   const c = app.consent;
@@ -173,7 +181,10 @@ export default function AcademyApplicationDetailPage() {
           </div>
         </div>
         <div className="flex flex-col items-start gap-2 sm:items-end">
-          <StatusBadge tone={STATUS_TONE[app.status]}>{STATUS_LABEL[app.status]}</StatusBadge>
+          <div className="flex flex-wrap gap-2">
+            <StatusBadge tone={PAYMENT_TONE[payStatus]}>{PAYMENT_LABEL[payStatus]}</StatusBadge>
+            <StatusBadge tone={STATUS_TONE[app.status]}>{STATUS_LABEL[app.status]}</StatusBadge>
+          </div>
           <p className="text-xs text-slate-500">Received {formatDateTime(app.createdAt)}</p>
         </div>
       </div>
@@ -200,6 +211,41 @@ export default function AcademyApplicationDetailPage() {
             <Field label="Pricing version">{app.pricingSnapshot?.pricingVersion ?? app.coursePreference.pricingVersion}</Field>
           </Section>
 
+          {pay && payStatus !== 'NOT_REQUIRED' && (
+            <section className="glass-card p-5 sm:p-6">
+              <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-slate-400">Payment</h2>
+              <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+                <Field label="Status">{PAYMENT_LABEL[payStatus]}</Field>
+                <Field label="Amount">{rupeesFromPaise(pay.amountPaise)}</Field>
+                <Field label="Paid on">{pay.paidAt ? formatDateTime(pay.paidAt) : undefined}</Field>
+                <Field label="Method">{pay.method}</Field>
+                <Field label="Razorpay payment ID">{pay.paymentId ? <span className="font-mono text-xs">{pay.paymentId}</span> : undefined}</Field>
+                <Field label="Razorpay order ID">{pay.orderId ? <span className="font-mono text-xs">{pay.orderId}</span> : undefined}</Field>
+                <Field label="Last failed attempt" wide>{payStatus !== 'PAID' ? pay.lastError : undefined}</Field>
+              </dl>
+              {payStatus !== 'PAID' && (
+                <div className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-3 text-sm text-slate-300">
+                  <p className="mb-2">Not paid yet. Send the applicant this link to finish paying:</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <code className="break-all font-mono text-xs text-white">{paymentLink(app.applicationReference)}</code>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() =>
+                        navigator.clipboard
+                          .writeText(paymentLink(app.applicationReference))
+                          .then(() => toast.success('Payment link copied'))
+                          .catch(() => toast.error('Could not copy the link'))
+                      }
+                    >
+                      <Copy className="h-3.5 w-3.5" /> Copy
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+
           <Section title="Personal information">
             <Field label="Location">{[p.city, p.state, p.country].filter(Boolean).join(', ')}</Field>
             <Field label="Age group">{labelOf('ageGroup', p.ageGroup)}</Field>
@@ -218,10 +264,11 @@ export default function AcademyApplicationDetailPage() {
             <Field label="AI tools used">{withOther(labelsOf('aiTools', t.aiToolsUsed), t.aiToolsOther)}</Field>
             <Field label="Laptop or desktop">{labelOf('availability3', t.deviceAvailability)}</Field>
             <Field label="Operating system">{labelOf('os', t.operatingSystem)}</Field>
-            <Field label="Stable internet">{labelOf('yesNo', t.internetAvailability)}</Field>
+            <Field label="Stable internet">{labelOf('availability3', t.internetAvailability)}</Field>
             <Field label="GitHub account">{labelOf('yesNoUnsure', t.githubAccount)}</Field>
           </Section>
 
+          {hasGoals && (
           <Section title="Goals">
             <Field label="Why they want to join" wide>{o.motivation}</Field>
             <Field label="What they want to build" wide>{o.projectIdea}</Field>
@@ -232,6 +279,7 @@ export default function AcademyApplicationDetailPage() {
               {withOther(labelsOf('objectives', o.primaryObjectives), o.primaryObjectiveOther)}
             </Field>
           </Section>
+          )}
 
           <Section title="Availability">
             <Field label="Saturday slots (IST)">{labelsOf('slots', av.saturdaySlots)}</Field>
@@ -245,7 +293,7 @@ export default function AcademyApplicationDetailPage() {
             <Field label="Time zone">{av.timezone}</Field>
           </Section>
 
-          <Section title="Financial readiness">
+          <Section title="Readiness">
             <Field label="Ready to pay the training fee">{labelOf('feeReadiness', f.courseFeeReadiness)}</Field>
             <Field label="Ready for Claude Pro">{labelOf('claudeReadiness', f.claudeSubscriptionReadiness)}</Field>
             <Field label="Understands extra costs">{labelOf('costAck', f.additionalCostAcknowledgement)}</Field>
