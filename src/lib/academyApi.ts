@@ -50,7 +50,7 @@ export const STATUS_TONE: Record<ApplicationStatus, Tone> = {
 
 export type CoursePreference = 'website' | 'application' | 'guidance';
 
-/** Course fee paid through Razorpay. NOT_REQUIRED: applications made before online payment. */
+/** Course fee paid through Razorpay. NOT_REQUIRED: no online payment (before it was added, or since it was removed); the team collects the fee. */
 export const PAYMENT_STATUSES = ['PAID', 'PENDING', 'FAILED', 'NOT_REQUIRED'] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 
@@ -58,7 +58,7 @@ export const PAYMENT_LABEL: Record<PaymentStatus, string> = {
   PAID: 'Paid',
   PENDING: 'Payment pending',
   FAILED: 'Payment failed',
-  NOT_REQUIRED: 'Before online payment',
+  NOT_REQUIRED: 'Not paid online (follow up)',
 };
 
 export const PAYMENT_TONE: Record<PaymentStatus, Tone> = {
