@@ -5,6 +5,7 @@ import {
   FileText,
   FolderTree,
   Layers,
+  MessageSquare,
   Pencil,
   Plus,
   Search,
@@ -21,6 +22,9 @@ import { StatusBadge, humanize, type Tone } from '@/components/ui/StatusBadge';
 import { RowButton } from '@/components/ui/RowButton';
 import { LoadingCard } from '@/components/ui/LoadingCard';
 import { useToast } from '@/components/ui/Toast';
+import { CommentsModal } from '@/components/blog/CommentsModal';
+import { useAuth } from '@/context/AuthContext';
+import { commentSummary, type CommentSummary } from '@/lib/commentApi';
 import {
   createCategory,
   createSeries,
@@ -31,7 +35,7 @@ import {
   listCategories,
   listSeries,
 } from '@/lib/blogApi';
-import { cn, getErrorMessage } from '@/lib/utils';
+import { cn, getErrorMessage, isSuperAdminRole } from '@/lib/utils';
 import type { BlogCategory, BlogPost, BlogSeries, BlogStatus } from '@/types';
 
 const STATUS_TONE: Record<BlogStatus, Tone> = {
@@ -145,6 +149,8 @@ function TaxonomyModal<T extends BlogCategory | BlogSeries>({
 export default function BlogPage() {
   const toast = useToast();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const canModerate = isSuperAdminRole(user?.role);
 
   const [posts, setPosts] = useState<BlogPost[]>([]);
   const [pages, setPages] = useState(1);
@@ -159,6 +165,19 @@ export default function BlogPage() {
   const [series, setSeries] = useState<BlogSeries[]>([]);
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [seriesOpen, setSeriesOpen] = useState(false);
+
+  // Comment counts per post, and the post whose thread is open.
+  const [comments, setComments] = useState<Record<string, CommentSummary>>({});
+  const [commentsFor, setCommentsFor] = useState<BlogPost | null>(null);
+
+  useEffect(() => {
+    if (!canModerate) return;
+    commentSummary()
+      .then(setComments)
+      .catch(() => {
+        /* Non-fatal — the list works without counts. */
+      });
+  }, [canModerate]);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -283,12 +302,47 @@ export default function BlogPage() {
         </span>
       ),
     },
+    ...(canModerate
+      ? [
+          {
+            key: 'comments',
+            header: 'Comments',
+            render: (b: BlogPost) => {
+              const c = comments[b.id];
+              return (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setCommentsFor(b);
+                  }}
+                  title="Open comments"
+                  className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm tabular-nums text-slate-300 transition hover:bg-white/[0.06] hover:text-white"
+                >
+                  <MessageSquare className="h-3.5 w-3.5 text-slate-500" />
+                  {c?.total ?? 0}
+                  {!!c?.recent && (
+                    <span className="rounded-full bg-brand-500/20 px-1.5 py-0.5 text-[10px] font-bold text-brand-200">
+                      +{c.recent} new
+                    </span>
+                  )}
+                </button>
+              );
+            },
+          } satisfies Column<BlogPost>,
+        ]
+      : []),
     {
       key: 'actions',
       header: '',
       className: 'text-right',
       render: (b) => (
         <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+          {canModerate && (
+            <RowButton onClick={() => setCommentsFor(b)} aria-label="Comments" title="Comments">
+              <MessageSquare className="h-4 w-4" />
+            </RowButton>
+          )}
           <RowButton
             onClick={() => navigate(`/app/blog/${b.id}`)}
             aria-label="Edit"
@@ -418,6 +472,17 @@ export default function BlogPage() {
           )}
         </>
       )}
+
+      <CommentsModal
+        post={commentsFor}
+        onClose={() => setCommentsFor(null)}
+        onChanged={(blogId, total) =>
+          setComments((m) => ({
+            ...m,
+            [blogId]: { ...(m[blogId] ?? { blogId, recent: 0, latestAt: '' }), total },
+          }))
+        }
+      />
 
       <TaxonomyModal
         open={categoriesOpen}
