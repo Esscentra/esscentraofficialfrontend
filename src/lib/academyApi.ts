@@ -4,8 +4,8 @@ import type { Tone } from '@/components/ui/StatusBadge';
 
 /* ============================================================
    Esscentra Digital Builder Academy: applications from
-   esscentra.in/academy/apply. Staff-only (backend: protect +
-   isStaff, under /academy).
+   esscentra.in/academy/apply. Super admins only (backend:
+   protect + isSuperAdmin, under /academy).
 
    The option labels below mirror the public form
    (esscentrapublicwebsite, src/data/academy.ts) and the API's
@@ -272,6 +272,33 @@ export interface ApplicationPage {
   statusCounts: Partial<Record<ApplicationStatus, number>>;
 }
 
+/** What esscentra.in/academy currently offers. Change it there (src/data/academy.ts) and here together. */
+export const PROGRAMME = {
+  name: 'Esscentra Digital Builder Academy',
+  courses: [
+    { title: 'Professional Website Builder', feePaise: 499_900 },
+    { title: 'Professional Application Builder', feePaise: 1_499_900 },
+  ],
+  facts: [
+    { label: 'Duration', value: 'One month, 8 sessions of 2 hours' },
+    { label: 'Days', value: 'Saturday and Monday (IST)' },
+    { label: 'Batches', value: '2 active, up to 10 people each' },
+    { label: 'Support', value: 'One year' },
+    { label: 'Claude Pro', value: '₹2,399 / month, paid by the participant' },
+  ],
+} as const;
+
+export type RegistrationStatus = 'OPEN' | 'PAUSED' | 'CLOSED';
+
+/** GET /academy/status (public): whether the API accepts applications right now. */
+export async function getRegistrationStatus(): Promise<RegistrationStatus> {
+  const { data } = await api.get<ApiResponse<{ registrationStatus: RegistrationStatus }>>('/academy/status');
+  return data.data.registrationStatus;
+}
+
+/** The E-Academy tab in the Ecosystem hub. */
+export const ACADEMY_PATH = '/app/ecosystem/e-academy';
+
 /* ------------------------------------ calls ------------------------------------ */
 
 interface RawSummary {
@@ -315,14 +342,13 @@ export interface ApplicationQuery {
   limit?: number;
 }
 
-/** GET /academy/applications (staff) — newest first, with a count per status. */
+/** GET /academy/applications (super admin) — newest first, with a count per status. */
 export async function listApplications(q: ApplicationQuery = {}): Promise<ApplicationPage> {
   const params = Object.fromEntries(Object.entries(q).filter(([, v]) => v !== '' && v !== undefined));
   const { data } = await api.get<ApiResponse<Omit<ApplicationPage, 'items'> & { items: RawSummary[] }>>('/academy/applications', { params });
   return { ...data.data, items: (data.data.items ?? []).map(mapSummary) };
 }
 
-/** GET /academy/applications/:id (staff) — every answer. */
 /** A MongoDB id. The id comes from the page URL, so it is checked before it goes into an API path. */
 export const isApplicationId = (id: string) => /^[a-f0-9]{24}$/i.test(id);
 
@@ -331,6 +357,7 @@ const applicationPath = (id: string) => {
   return `/academy/applications/${encodeURIComponent(id)}`;
 };
 
+/** GET /academy/applications/:id (super admin) — every answer. */
 export async function getApplication(id: string): Promise<AcademyApplication> {
   const { data } = await api.get<ApiResponse<AcademyApplication>>(applicationPath(id));
   return data.data;
@@ -345,7 +372,7 @@ export interface ApplicationUpdate {
   assignedTo?: string;
 }
 
-/** PATCH /academy/applications/:id (staff). */
+/** PATCH /academy/applications/:id (super admin). */
 export async function updateApplication(id: string, patch: ApplicationUpdate): Promise<AcademyApplication> {
   const { data } = await api.patch<ApiResponse<AcademyApplication>>(applicationPath(id), patch);
   return data.data;

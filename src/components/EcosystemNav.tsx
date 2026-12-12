@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import { Orbit } from 'lucide-react';
+import { GraduationCap, Orbit } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
+import { ACADEMY_PATH } from '@/lib/academyApi';
 import {
   ECOSYSTEM_CHANGED_EVENT,
   getEcosystemOverview,
   type EcosystemPlatformRow,
   type PlatformStatus,
 } from '@/lib/ecosystemApi';
-import { cn } from '@/lib/utils';
+import { cn, isSuperAdminRole } from '@/lib/utils';
 import { PlatformLogo } from './PlatformLogo';
 
 const STATUS_DOT: Record<PlatformStatus, string> = {
@@ -18,8 +20,8 @@ const STATUS_DOT: Record<PlatformStatus, string> = {
 };
 
 /**
- * The sidebar inside the Ecosystem hub: the hub overview, then one entry per
- * child platform. Refreshes itself when a platform is added, renamed or
+ * The sidebar inside the Ecosystem hub: the hub overview, E-Academy (super
+ * admins only), then one entry per child platform. Refreshes itself when a platform is added, renamed or
  * removed (ECOSYSTEM_CHANGED_EVENT).
  */
 export function EcosystemNav({
@@ -31,6 +33,7 @@ export function EcosystemNav({
   linkClass: (isActive: boolean) => string;
   onNavigate: () => void;
 }) {
+  const { user } = useAuth();
   const [platforms, setPlatforms] = useState<EcosystemPlatformRow[] | null>(null);
 
   useEffect(() => {
@@ -59,6 +62,18 @@ export function EcosystemNav({
         <Orbit className="h-[18px] w-[18px] shrink-0" />
         <span className={cn('truncate', collapsed && 'lg:hidden')}>Overview</span>
       </NavLink>
+
+      {isSuperAdminRole(user?.role) && (
+        <NavLink
+          to={ACADEMY_PATH}
+          onClick={onNavigate}
+          title="Esscentra Academy"
+          className={({ isActive }) => linkClass(isActive)}
+        >
+          <GraduationCap className="h-[18px] w-[18px] shrink-0" />
+          <span className={cn('truncate', collapsed && 'lg:hidden')}>E-Academy</span>
+        </NavLink>
+      )}
 
       <p
         className={cn(

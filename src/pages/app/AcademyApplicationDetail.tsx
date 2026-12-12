@@ -7,11 +7,12 @@ import { Button } from '@/components/ui/Button';
 import { Select, Textarea } from '@/components/ui/Field';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/Toast';
-import { getErrorMessage } from '@/lib/utils';
+import { getErrorMessage, isSuperAdminRole } from '@/lib/utils';
 import { formatDateTime } from '@/lib/format';
 import { listUsers } from '@/lib/adminApi';
 import type { User } from '@/types';
 import {
+  ACADEMY_PATH,
   ACKNOWLEDGEMENT_LABELS,
   APPLICATION_STATUSES,
   COURSE_LABEL,
@@ -59,7 +60,7 @@ const withOther = (main: string, other?: string) => (other ? `${main} (${other})
 
 /* ----------------------------------- page ---------------------------------- */
 
-/** One academy application: every answer, plus the review controls. */
+/** One academy application: every answer, plus the review controls. Super admins only. */
 export default function AcademyApplicationDetailPage() {
   const { id = '' } = useParams();
   const toast = useToast();
@@ -99,9 +100,9 @@ export default function AcademyApplicationDetailPage() {
         else toast.error('Could not load the application', getErrorMessage(e));
       })
       .finally(() => on && setLoading(false));
-    // The team list is admin-only; staff without it see the owner read-only.
+    // Only super admins can open applications, so only they can own one.
     listUsers()
-      .then((u) => on && setUsers(u))
+      .then((u) => on && setUsers(u.filter((x) => isSuperAdminRole(x.role))))
       .catch(() => {});
     return () => {
       on = false;
@@ -136,7 +137,7 @@ export default function AcademyApplicationDetailPage() {
         title="Application not found"
         description="It may have been removed, or the link is wrong."
         action={
-          <Link to="/app/academy/applications" className="text-sm font-semibold text-brand-300 hover:text-brand-200">
+          <Link to={ACADEMY_PATH} className="text-sm font-semibold text-brand-300 hover:text-brand-200">
             Back to applications
           </Link>
         }
@@ -160,7 +161,7 @@ export default function AcademyApplicationDetailPage() {
   return (
     <div>
       <Link
-        to="/app/academy/applications"
+        to={ACADEMY_PATH}
         className="mb-4 inline-flex items-center gap-1.5 text-sm text-slate-400 transition hover:text-white"
       >
         <ArrowLeft className="h-4 w-4" /> Applications
@@ -398,7 +399,7 @@ export default function AcademyApplicationDetailPage() {
           <section className="glass-card space-y-4 p-5">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400">Internal notes</h2>
             <Textarea
-              label="Only the team sees these"
+              label="Only super admins see these"
               rows={5}
               maxLength={5000}
               value={notes}

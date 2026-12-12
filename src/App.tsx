@@ -168,6 +168,10 @@ export default function App() {
         {/* Admin governance pages */}
         {/* Holding-company view: super admin manages, investor reads. */}
         <Route path="ecosystem" element={<EcosystemRoute><EcosystemPage /></EcosystemRoute>} />
+        {/* Esscentra Academy applications: applicants' personal details, so
+            super admins only. The investor can open the hub but not this. */}
+        <Route path="ecosystem/e-academy" element={<SuperAdminRoute><AcademyApplicationsPage /></SuperAdminRoute>} />
+        <Route path="ecosystem/e-academy/:id" element={<SuperAdminRoute><AcademyApplicationDetailPage /></SuperAdminRoute>} />
         {/* One sub-product: its ledger, agreement and live data. */}
         <Route path="ecosystem/:slug" element={<EcosystemRoute><PlatformDashboardPage /></EcosystemRoute>} />
 
@@ -270,8 +274,8 @@ export default function App() {
         <Route path="tasks/:id" element={<StaffRoute><TaskDetailPage /></StaffRoute>} />
         <Route path="contacts" element={<StaffRoute><ContactsPage /></StaffRoute>} />
         <Route path="inquiries" element={<StaffRoute><InquiriesPage /></StaffRoute>} />
-        <Route path="academy/applications" element={<StaffRoute><AcademyApplicationsPage /></StaffRoute>} />
-        <Route path="academy/applications/:id" element={<StaffRoute><AcademyApplicationDetailPage /></StaffRoute>} />
+        {/* Academy moved into the Ecosystem hub; old links land on its list. */}
+        <Route path="academy/applications/*" element={<Navigate to="/app/ecosystem/e-academy" replace />} />
         {/* Blog is admin-only: the listing endpoint is admin-gated, and only
             ADMIN / SUPER_ADMIN may write to the public site. */}
         <Route path="blog" element={<AdminRoute><BlogPage /></AdminRoute>} />

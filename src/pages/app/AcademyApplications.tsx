@@ -1,32 +1,37 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, GraduationCap, Search } from 'lucide-react';
+import { AlertTriangle, ExternalLink, GraduationCap, Inbox, PhoneCall, Search, UserCheck } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Field';
 import { Button } from '@/components/ui/Button';
+import { StatCard } from '@/components/ui/StatCard';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { LoadingCard } from '@/components/ui/LoadingCard';
 import { useToast } from '@/components/ui/Toast';
 import { cn, getErrorMessage } from '@/lib/utils';
 import { formatDate } from '@/lib/format';
 import {
+  ACADEMY_PATH,
   APPLICATION_STATUSES,
   COURSE_LABEL,
   PAYMENT_LABEL,
   PAYMENT_STATUSES,
   PAYMENT_TONE,
+  PROGRAMME,
   STATUS_LABEL,
   STATUS_TONE,
   assigneeName,
+  getRegistrationStatus,
   listApplications,
   rupeesFromPaise,
   type ApplicationStatus,
   type ApplicationSummary,
   type CoursePreference,
   type PaymentStatus,
+  type RegistrationStatus,
 } from '@/lib/academyApi';
 
 const PAGE_SIZE = 25;
@@ -38,7 +43,49 @@ const COURSE_FILTERS: { key: CoursePreference | ''; label: string }[] = [
   { key: 'guidance', label: COURSE_LABEL.guidance },
 ];
 
-/** Applications from esscentra.in/academy/apply, newest first. */
+const REGISTRATION: Record<RegistrationStatus, { label: string; tone: 'green' | 'amber' | 'red' }> = {
+  OPEN: { label: 'Applications open', tone: 'green' },
+  PAUSED: { label: 'Applications paused', tone: 'amber' },
+  CLOSED: { label: 'Applications closed', tone: 'red' },
+};
+
+/** What the Academy offers, as shown on esscentra.in/academy. */
+function ProgrammeCard() {
+  const [registration, setRegistration] = useState<RegistrationStatus | null>(null);
+
+  useEffect(() => {
+    let on = true;
+    // Without an answer the badge is left out rather than guessed.
+    getRegistrationStatus()
+      .then((s) => on && setRegistration(s))
+      .catch(() => {});
+    return () => {
+      on = false;
+    };
+  }, []);
+
+  return (
+    <section className="glass-card mb-6 p-5 sm:p-6">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-base font-semibold text-white">{PROGRAMME.name}</h2>
+        {registration && <StatusBadge tone={REGISTRATION[registration].tone}>{REGISTRATION[registration].label}</StatusBadge>}
+      </div>
+      <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          ...PROGRAMME.courses.map((c) => ({ label: c.title, value: `${rupeesFromPaise(c.feePaise)} training fee` })),
+          ...PROGRAMME.facts,
+        ].map((f) => (
+          <div key={f.label}>
+            <dt className="text-xs text-slate-500">{f.label}</dt>
+            <dd className="mt-1 text-sm text-white">{f.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+/** E-Academy in the Ecosystem hub: applications from esscentra.in/academy/apply, newest first. Super admins only. */
 export default function AcademyApplicationsPage() {
   const toast = useToast();
   const navigate = useNavigate();
@@ -81,6 +128,7 @@ export default function AcademyApplicationsPage() {
 
   const allCount = Object.values(counts).reduce((s, n) => s + (n ?? 0), 0);
   const newCount = counts.NEW ?? 0;
+  const activeCount = (counts.UNDER_REVIEW ?? 0) + (counts.CONTACTED ?? 0) + (counts.SHORTLISTED ?? 0) + (counts.WAITLISTED ?? 0);
   const filtered = !!(query || status || course || payment);
 
   const columns: Column<ApplicationSummary>[] = [
@@ -130,14 +178,30 @@ export default function AcademyApplicationsPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Academy"
-        title="Applications"
-        subtitle={
-          newCount > 0
-            ? `Applications from esscentra.in/academy/apply. ${newCount} new to review.`
-            : 'Applications from esscentra.in/academy/apply.'
+        eyebrow="E-Academy"
+        title="Esscentra Academy"
+        subtitle="Everyone who applied at esscentra.in/academy. Only super admins can see this."
+        action={
+          <a
+            href="https://www.esscentra.in/academy"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-300 transition hover:text-brand-200"
+          >
+            Open Academy page <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+          </a>
         }
       />
+
+      {/* Totals across every application, whatever is filtered below. */}
+      <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <StatCard icon={GraduationCap} label="Applications" value={allCount.toLocaleString()} />
+        <StatCard icon={Inbox} tone="amber" label="New" value={newCount.toLocaleString()} hint="Waiting for a first look" />
+        <StatCard icon={PhoneCall} tone="violet" label="In progress" value={activeCount.toLocaleString()} hint="Reviewed, contacted, short or waitlisted" />
+        <StatCard icon={UserCheck} tone="green" label="Enrolled" value={(counts.ENROLLED ?? 0).toLocaleString()} />
+      </div>
+
+      <ProgrammeCard />
 
       {/* ------------------------------- filters ------------------------------- */}
       <div className="mb-3 flex flex-wrap gap-1" role="tablist" aria-label="Filter by status">
@@ -226,7 +290,7 @@ export default function AcademyApplicationsPage() {
         />
       ) : (
         <>
-          <DataTable columns={columns} rows={items} onRowClick={(a) => navigate(`/app/academy/applications/${a.id}`)} />
+          <DataTable columns={columns} rows={items} onRowClick={(a) => navigate(`${ACADEMY_PATH}/${a.id}`)} />
 
           {pages > 1 && (
             <div className="mt-4 flex items-center justify-between gap-3">
