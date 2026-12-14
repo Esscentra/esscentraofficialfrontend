@@ -64,13 +64,15 @@ function Field({ label, children, wide }: { label: string; children: ReactNode; 
   );
 }
 
-/** A link the learner typed. The API only accepts https ones. */
+/** A link the learner typed. The API only accepts https ones; anything else is shown as text, never as a link. */
 const external = (url?: string) =>
-  url ? (
+  url && /^https:\/\//i.test(url) ? (
     <a href={url} target="_blank" rel="noopener noreferrer nofollow" className="break-all text-brand-300 hover:text-brand-200">
       {url.replace(/^https:\/\/(www\.)?/, '')}
     </a>
-  ) : undefined;
+  ) : (
+    url
+  );
 
 /** What the learner wrote on esscentra.in/academy/learner-profile, and the classes they attended. */
 function LearnerSections({ id }: { id: string }) {
