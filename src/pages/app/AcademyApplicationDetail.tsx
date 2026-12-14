@@ -1,12 +1,15 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, Check, Copy, Mail, Phone, X } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { AlertTriangle, ArrowLeft, Check, Mail, Phone, Trash2, X } from 'lucide-react';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { LoadingCard } from '@/components/ui/LoadingCard';
 import { Button } from '@/components/ui/Button';
 import { Select, Textarea } from '@/components/ui/Field';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/Toast';
+import { DeleteLearnerModal } from '@/components/academy/DeleteLearnerModal';
+import { PersonalPaymentLink } from '@/components/academy/PersonalPaymentLink';
+import { AttendanceMeter } from '@/components/academy/Parts';
 import { getErrorMessage, isSuperAdminRole } from '@/lib/utils';
 import { formatDateTime } from '@/lib/format';
 import { listUsers } from '@/lib/adminApi';
@@ -15,6 +18,8 @@ import {
   ACADEMY_PATH,
   ACKNOWLEDGEMENT_LABELS,
   APPLICATION_STATUSES,
+  ATTENDANCE_LABEL,
+  ATTENDANCE_TONE,
   COURSE_LABEL,
   PAYMENT_LABEL,
   PAYMENT_TONE,
@@ -22,14 +27,17 @@ import {
   STATUS_TONE,
   assigneeName,
   getApplication,
+  getLearnerRecord,
   isApplicationId,
   labelOf,
   labelsOf,
-  paymentLink,
+  listBatches,
   rupeesFromPaise,
   updateApplication,
   type AcademyApplication,
   type ApplicationStatus,
+  type Batch,
+  type LearnerRecord,
 } from '@/lib/academyApi';
 
 /* ---------------------------------- layout --------------------------------- */
@@ -56,6 +64,78 @@ function Field({ label, children, wide }: { label: string; children: ReactNode; 
   );
 }
 
+/** A link the learner typed. The API only accepts https ones. */
+const external = (url?: string) =>
+  url ? (
+    <a href={url} target="_blank" rel="noopener noreferrer nofollow" className="break-all text-brand-300 hover:text-brand-200">
+      {url.replace(/^https:\/\/(www\.)?/, '')}
+    </a>
+  ) : undefined;
+
+/** What the learner wrote on esscentra.in/academy/learner-profile, and the classes they attended. */
+function LearnerSections({ id }: { id: string }) {
+  const [record, setRecord] = useState<LearnerRecord | null>(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let on = true;
+    getLearnerRecord(id)
+      .then((r) => on && setRecord(r))
+      .catch((e) => on && setError(getErrorMessage(e)));
+    return () => {
+      on = false;
+    };
+  }, [id]);
+
+  if (error) return <section className="glass-card p-5 text-sm text-slate-300 sm:p-6">Could not load the learner profile: {error}</section>;
+  if (!record) return <LoadingCard label="Loading the learner profile…" />;
+  const { profile, attendance } = record;
+
+  return (
+    <>
+      {profile ? (
+        <Section title="Learner profile">
+          <Field label="Name">{profile.displayName}</Field>
+          <Field label="Phone">{profile.phone}</Field>
+          <Field label="City">{profile.city}</Field>
+          <Field label="Occupation">{profile.occupation}</Field>
+          <Field label="About" wide>{profile.about}</Field>
+          <Field label="Goal" wide>{profile.goal}</Field>
+          <Field label="LinkedIn">{external(profile.linkedinUrl)}</Field>
+          <Field label="GitHub">{external(profile.githubUrl)}</Field>
+          <Field label="Website">{external(profile.websiteUrl)}</Field>
+          <Field label="Last updated">{formatDateTime(profile.updatedAt)}</Field>
+        </Section>
+      ) : (
+        <section className="glass-card p-5 sm:p-6">
+          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-400">Learner profile</h2>
+          <p className="text-sm text-slate-300">Not created yet. Send the learner profile link from the E-Academy dashboard.</p>
+        </section>
+      )}
+
+      <section className="glass-card p-5 sm:p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400">Attendance</h2>
+          <AttendanceMeter totals={attendance} noun="classes" />
+        </div>
+        {attendance.classes.length > 0 && (
+          <ul className="divide-y divide-white/5">
+            {attendance.classes.map((c) => (
+              <li key={c.classId} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                <div className="min-w-0">
+                  <p className="break-words text-sm text-white">{c.title}</p>
+                  <p className="text-xs text-slate-500">{formatDateTime(c.startsAt)}</p>
+                </div>
+                <StatusBadge tone={ATTENDANCE_TONE[c.status]}>{ATTENDANCE_LABEL[c.status]}</StatusBadge>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </>
+  );
+}
+
 const withOther = (main: string, other?: string) => (other ? `${main} (${other})` : main);
 
 /* ----------------------------------- page ---------------------------------- */
@@ -64,6 +144,7 @@ const withOther = (main: string, other?: string) => (other ? `${main} (${other})
 export default function AcademyApplicationDetailPage() {
   const { id = '' } = useParams();
   const toast = useToast();
+  const navigate = useNavigate();
 
   const [app, setApp] = useState<AcademyApplication | null>(null);
   const [loading, setLoading] = useState(true);
@@ -74,13 +155,17 @@ export default function AcademyApplicationDetailPage() {
   const [note, setNote] = useState('');
   const [notes, setNotes] = useState('');
   const [owner, setOwner] = useState('');
-  const [saving, setSaving] = useState<'status' | 'notes' | 'owner' | null>(null);
+  const [saving, setSaving] = useState<'status' | 'notes' | 'owner' | 'batch' | null>(null);
+  const [batches, setBatches] = useState<Batch[]>([]);
+  const [batch, setBatch] = useState('');
+  const [deleting, setDeleting] = useState(false);
 
   const sync = (a: AcademyApplication) => {
     setApp(a);
     setStatus(a.status);
     setNotes(a.internalNotes ?? '');
     setOwner(a.assignedTo?._id ?? '');
+    setBatch(a.batchId?._id ?? '');
   };
 
   useEffect(() => {
@@ -104,12 +189,15 @@ export default function AcademyApplicationDetailPage() {
     listUsers()
       .then((u) => on && setUsers(u.filter((x) => isSuperAdminRole(x.role))))
       .catch(() => {});
+    listBatches()
+      .then((b) => on && setBatches(b))
+      .catch((e) => on && toast.error('Could not load batches', getErrorMessage(e)));
     return () => {
       on = false;
     };
   }, [id, toast]);
 
-  const save = async (kind: 'status' | 'notes' | 'owner') => {
+  const save = async (kind: 'status' | 'notes' | 'owner' | 'batch') => {
     if (!app) return;
     setSaving(kind);
     try {
@@ -118,11 +206,13 @@ export default function AcademyApplicationDetailPage() {
           ? { status, ...(note.trim() ? { note: note.trim() } : {}) }
           : kind === 'notes'
             ? { internalNotes: notes }
-            : { assignedTo: owner };
+            : kind === 'batch'
+              ? { batchId: batch }
+              : { assignedTo: owner };
       const updated = await updateApplication(app._id, patch);
       sync(updated);
       if (kind === 'status') setNote('');
-      toast.success(kind === 'status' ? 'Status updated' : kind === 'notes' ? 'Notes saved' : 'Owner updated');
+      toast.success(kind === 'status' ? 'Status updated' : kind === 'notes' ? 'Notes saved' : kind === 'batch' ? 'Batch updated' : 'Owner updated');
     } catch (e) {
       toast.error('Could not save', getErrorMessage(e));
     } finally {
@@ -146,6 +236,7 @@ export default function AcademyApplicationDetailPage() {
 
   const p = app.personalInformation;
   const t = app.technicalBackground;
+  const fromLink = app.attribution?.source === 'payment_link';
   const o = app.learningObjectives ?? {};
   const hasGoals = !!(o.motivation || o.projectIdea || o.businessIdea || o.technicalChallenges || o.expectedOutcome || o.primaryObjectives?.length);
   const pay = app.payment;
@@ -190,6 +281,16 @@ export default function AcademyApplicationDetailPage() {
         </div>
       </div>
 
+      {app.deactivatedAt && (
+        <div className="mb-6 flex items-start gap-3 rounded-xl border border-white/15 bg-white/[0.04] px-4 py-3 text-sm text-slate-200">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <p>
+            The learner deactivated their account on {formatDateTime(app.deactivatedAt)}. Their records are kept, and they can
+            reactivate it by signing in.
+          </p>
+        </div>
+      )}
+
       {app.possibleDuplicate && (
         <div className="mb-6 flex items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -212,41 +313,33 @@ export default function AcademyApplicationDetailPage() {
             <Field label="Pricing version">{app.pricingSnapshot?.pricingVersion ?? app.coursePreference.pricingVersion}</Field>
           </Section>
 
-          {pay && payStatus !== 'NOT_REQUIRED' && (
             <section className="glass-card p-5 sm:p-6">
               <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-slate-400">Payment</h2>
               <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
                 <Field label="Status">{PAYMENT_LABEL[payStatus]}</Field>
-                <Field label="Amount">{rupeesFromPaise(pay.amountPaise)}</Field>
-                <Field label="Paid on">{pay.paidAt ? formatDateTime(pay.paidAt) : undefined}</Field>
-                <Field label="Method">{pay.method}</Field>
-                <Field label="Razorpay payment ID">{pay.paymentId ? <span className="font-mono text-xs">{pay.paymentId}</span> : undefined}</Field>
-                <Field label="Razorpay order ID">{pay.orderId ? <span className="font-mono text-xs">{pay.orderId}</span> : undefined}</Field>
-                <Field label="Last failed attempt" wide>{payStatus !== 'PAID' ? pay.lastError : undefined}</Field>
+                <Field label="Amount">{rupeesFromPaise(pay?.amountPaise ?? app.pricingSnapshot?.courseFeePaise)}</Field>
+                <Field label="Paid on">{pay?.paidAt ? formatDateTime(pay.paidAt) : undefined}</Field>
+                <Field label="Method">{pay?.method}</Field>
+                <Field label="Invoice">{pay?.invoiceNumber}</Field>
+                <Field label="Razorpay payment ID">{pay?.paymentId ? <span className="font-mono text-xs">{pay?.paymentId}</span> : undefined}</Field>
+                <Field label="Razorpay order ID">{pay?.orderId ? <span className="font-mono text-xs">{pay?.orderId}</span> : undefined}</Field>
+                <Field label="Last failed attempt" wide>{payStatus !== 'PAID' ? pay?.lastError : undefined}</Field>
               </dl>
               {payStatus !== 'PAID' && (
-                <div className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-3 text-sm text-slate-300">
-                  <p className="mb-2">Not paid yet. Send the applicant this link to finish paying:</p>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <code className="break-all font-mono text-xs text-white">{paymentLink(app.applicationReference)}</code>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() =>
-                        navigator.clipboard
-                          .writeText(paymentLink(app.applicationReference))
-                          .then(() => toast.success('Payment link copied'))
-                          .catch(() => toast.error('Could not copy the link'))
-                      }
-                    >
-                      <Copy className="h-3.5 w-3.5" /> Copy
-                    </Button>
-                  </div>
-                </div>
+                <PersonalPaymentLink
+                  app={app}
+                  // Not sync(): it would clear notes that are typed but not saved.
+                  onChange={(a) => {
+                    setApp(a);
+                    setStatus(a.status);
+                  }}
+                />
               )}
             </section>
-          )}
 
+          <LearnerSections id={app._id} />
+
+          {!fromLink && (
           <Section title="Personal information">
             <Field label="Location">{[p.city, p.state, p.country].filter(Boolean).join(', ')}</Field>
             <Field label="Age group">{labelOf('ageGroup', p.ageGroup)}</Field>
@@ -255,7 +348,9 @@ export default function AcademyApplicationDetailPage() {
             <Field label="College / organisation">{p.organisation}</Field>
             <Field label="Preferred languages">{withOther(labelsOf('language', p.preferredLanguages), p.preferredLanguageOther)}</Field>
           </Section>
+          )}
 
+          {t && !fromLink && (
           <Section title="Technical background">
             <Field label="Computer proficiency">{labelOf('level3', t.computerProficiency)}</Field>
             <Field label="Programming experience">{labelOf('programming', t.programmingExperience)}</Field>
@@ -268,6 +363,7 @@ export default function AcademyApplicationDetailPage() {
             <Field label="Stable internet">{labelOf('availability3', t.internetAvailability)}</Field>
             <Field label="GitHub account">{labelOf('yesNoUnsure', t.githubAccount)}</Field>
           </Section>
+          )}
 
           {hasGoals && (
           <Section title="Goals">
@@ -282,6 +378,7 @@ export default function AcademyApplicationDetailPage() {
           </Section>
           )}
 
+          {av && !fromLink && (
           <Section title="Availability">
             <Field label="Saturday slots (IST)">{labelsOf('slots', av.saturdaySlots)}</Field>
             <Field label="Monday slots (IST)">{labelsOf('slots', av.mondaySlots)}</Field>
@@ -293,16 +390,22 @@ export default function AcademyApplicationDetailPage() {
             <Field label="Wants to start">{labelOf('startPeriod', av.preferredStartPeriod)}</Field>
             <Field label="Time zone">{av.timezone}</Field>
           </Section>
+          )}
 
+          {f && !fromLink && (
           <Section title="Readiness">
             <Field label="Ready to pay the training fee">{labelOf('feeReadiness', f.courseFeeReadiness)}</Field>
             <Field label="Ready for Claude Pro">{labelOf('claudeReadiness', f.claudeSubscriptionReadiness)}</Field>
             <Field label="Understands extra costs">{labelOf('costAck', f.additionalCostAcknowledgement)}</Field>
             <Field label="Can confirm enrollment">{labelOf('enrollReadiness', f.enrollmentReadiness)}</Field>
           </Section>
+          )}
 
           <section className="glass-card p-5 sm:p-6">
             <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-slate-400">Consent</h2>
+            {fromLink ? (
+              <p className="text-sm text-slate-300">Paid from a payment link, which says that paying accepts the terms and refund policy.</p>
+            ) : (
             <ul className="space-y-2">
               {Object.entries(ACKNOWLEDGEMENT_LABELS).map(([key, label]) => (
                 <li key={key} className="flex items-center gap-2 text-sm text-white">
@@ -323,13 +426,14 @@ export default function AcademyApplicationDetailPage() {
                 Academy updates and offers (optional)
               </li>
             </ul>
+            )}
             <p className="mt-4 text-xs text-slate-500">
               Consent version {c.consentVersion} · given {formatDateTime(c.consentedAt)}
             </p>
           </section>
 
           <Section title="Source">
-            <Field label="Submitted from">{at?.source}</Field>
+            <Field label="Submitted from">{fromLink ? 'Payment link' : at?.source}</Field>
             <Field label="UTM source / medium">{[at?.utmSource, at?.utmMedium].filter(Boolean).join(' / ')}</Field>
             <Field label="UTM campaign">{at?.utmCampaign}</Field>
             <Field label="UTM content">{at?.utmContent}</Field>
@@ -362,6 +466,37 @@ export default function AcademyApplicationDetailPage() {
             >
               Update status
             </Button>
+          </section>
+
+          <section className="glass-card space-y-4 p-5">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400">Batch</h2>
+            {app.status === 'ENROLLED' ? (
+              <>
+                <Select
+                  label="Classes they attend"
+                  aria-label="Batch"
+                  value={batch}
+                  onChange={(e) => setBatch(e.target.value)}
+                  options={[
+                    { value: '', label: 'Not in a batch' },
+                    ...batches
+                      .filter((b) => b._id === app.batchId?._id || (b.status === 'ACTIVE' && b.course === app.coursePreference.selectedCourse))
+                      .map((b) => ({ value: b._id, label: `${b.name} (${b.learners} of ${b.capacity})` })),
+                  ]}
+                />
+                <Button
+                  variant="secondary"
+                  className="w-full"
+                  loading={saving === 'batch'}
+                  disabled={batch === (app.batchId?._id ?? '') || saving !== null}
+                  onClick={() => save('batch')}
+                >
+                  Save batch
+                </Button>
+              </>
+            ) : (
+              <p className="text-sm text-slate-300">Set the status to Enrolled first, then choose a batch.</p>
+            )}
           </section>
 
           <section className="glass-card space-y-4 p-5">
@@ -438,8 +573,24 @@ export default function AcademyApplicationDetailPage() {
               </ol>
             )}
           </section>
+
+          <section className="glass-card space-y-4 p-5">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400">Delete</h2>
+            <p className="text-sm text-slate-300">Erases this person's details and closes their learner profile.</p>
+            <Button variant="danger" className="w-full" onClick={() => setDeleting(true)}>
+              <Trash2 /> Delete learner
+            </Button>
+          </section>
         </aside>
       </div>
+
+      <DeleteLearnerModal
+        learner={
+          deleting ? { id: app._id, applicationReference: app.applicationReference, fullName: p.fullName, paid: payStatus === 'PAID' } : null
+        }
+        onClose={() => setDeleting(false)}
+        onDeleted={() => navigate(ACADEMY_PATH, { replace: true })}
+      />
     </div>
   );
 }

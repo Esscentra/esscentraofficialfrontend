@@ -68,10 +68,6 @@ export const PAYMENT_TONE: Record<PaymentStatus, Tone> = {
   NOT_REQUIRED: 'gray',
 };
 
-/** Where an applicant can finish paying: the public apply page, with the reference filled in. */
-export const paymentLink = (reference: string) =>
-  `https://www.esscentra.in/academy/apply?pay=${encodeURIComponent(reference)}`;
-
 export const COURSE_LABEL: Record<CoursePreference, string> = {
   website: 'Website Builder',
   application: 'Application Builder',
@@ -193,7 +189,8 @@ export interface AcademyApplication {
     preferredLanguages: string[];
     preferredLanguageOther?: string;
   };
-  technicalBackground: {
+  /** This and the next few blocks come from the application form. People who paid from a link don't have them. */
+  technicalBackground?: {
     computerProficiency: string;
     programmingExperience: string;
     previousWebsiteExperience: string;
@@ -218,7 +215,7 @@ export interface AcademyApplication {
     primaryObjectives?: string[];
     primaryObjectiveOther?: string;
   };
-  availability: {
+  availability?: {
     timezone: string;
     saturdaySlots: string[];
     mondaySlots: string[];
@@ -229,7 +226,7 @@ export interface AcademyApplication {
     assignmentCommitment: string;
     preferredStartPeriod: string;
   };
-  financialReadiness: {
+  financialReadiness?: {
     /** v1 only, like enrollmentReadiness: the fee is now paid when applying. */
     courseFeeReadiness?: string;
     claudeSubscriptionReadiness: string;
@@ -249,7 +246,11 @@ export interface AcademyApplication {
     amountPaise?: number;
     currency?: 'INR';
     orderId?: string;
+    /** This person's own Razorpay payment link. */
+    linkId?: string;
+    linkUrl?: string;
     paymentId?: string;
+    invoiceNumber?: string;
     method?: string;
     paidAt?: string;
     lastError?: string;
@@ -257,6 +258,10 @@ export interface AcademyApplication {
   status: ApplicationStatus;
   statusHistory: StatusChange[];
   assignedTo?: Assignee | null;
+  /** The batch the learner sits in. Only while enrolled. */
+  batchId?: { _id: string; name: string } | null;
+  /** The learner closed their own account. They can reopen it by signing in. */
+  deactivatedAt?: string;
   internalNotes?: string;
   possibleDuplicate: boolean;
   createdAt: string;
@@ -370,10 +375,230 @@ export interface ApplicationUpdate {
   internalNotes?: string;
   /** A user id, or '' to unassign. */
   assignedTo?: string;
+  /** A batch id, or '' to take the learner out of their batch. */
+  batchId?: string;
 }
 
 /** PATCH /academy/applications/:id (super admin). */
 export async function updateApplication(id: string, patch: ApplicationUpdate): Promise<AcademyApplication> {
   const { data } = await api.patch<ApiResponse<AcademyApplication>>(applicationPath(id), patch);
+  return data.data;
+}
+
+/** DELETE /academy/applications/:id (super admin). Erases personal details; payment and attendance records stay. */
+export async function deleteApplication(
+  id: string,
+  body: { confirmReference: string; reason?: string },
+): Promise<{ applicationReference: string; paymentKept: boolean }> {
+  const { data } = await api.delete<ApiResponse<{ applicationReference: string; paymentKept: boolean }>>(applicationPath(id), { data: body });
+  return data.data;
+}
+
+/** The public page where a learner signs in with an emailed code. */
+export const LEARNER_PROFILE_URL = 'https://www.esscentra.in/academy/learner-profile';
+
+/** The public payment pages, in the order of PROGRAMME.courses. */
+export const PAYMENT_PAGES = [
+  { label: COURSE_LABEL.website, url: 'https://www.esscentra.in/academy/pay/website' },
+  { label: COURSE_LABEL.application, url: 'https://www.esscentra.in/academy/pay/application' },
+] as const;
+
+/** GET /academy/applications/:id/invoice (super admin): saves the PDF. */
+export async function downloadInvoice(id: string, invoiceNumber = 'invoice'): Promise<void> {
+  const { data } = await api.get<Blob>(`${applicationPath(id)}/invoice`, { responseType: 'blob' });
+  const url = URL.createObjectURL(data);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${invoiceNumber}.pdf`;
+  a.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/* ---------------------- batches, classes and attendance ---------------------- */
+
+/** The two programs people enrol in; "guidance" only exists on old applications. */
+export type CourseId = Exclude<CoursePreference, 'guidance'>;
+
+export const COURSE_OPTIONS: { value: CourseId; label: string }[] = [
+  { value: 'website', label: COURSE_LABEL.website },
+  { value: 'application', label: COURSE_LABEL.application },
+];
+
+export interface Paged<T> {
+  items: T[];
+  total: number;
+  page: number;
+  limit: number;
+  pages: number;
+}
+
+export interface Batch {
+  _id: string;
+  name: string;
+  course: CourseId;
+  capacity: number;
+  status: 'ACTIVE' | 'COMPLETED';
+  /** Enrolled learners in the batch now. */
+  learners: number;
+}
+
+export const ATTENDANCE_STATUSES = ['PRESENT', 'LATE', 'ABSENT'] as const;
+export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number];
+export const ATTENDANCE_LABEL: Record<AttendanceStatus, string> = { PRESENT: 'Present', LATE: 'Late', ABSENT: 'Absent' };
+export const ATTENDANCE_TONE: Record<AttendanceStatus, Tone> = { PRESENT: 'green', LATE: 'amber', ABSENT: 'red' };
+
+/** Late counts as attended. percentage is null until something is marked. */
+export interface AttendanceTotals {
+  present: number;
+  late: number;
+  absent: number;
+  marked: number;
+  percentage: number | null;
+}
+
+export interface AcademyClass {
+  _id: string;
+  title: string;
+  course: CourseId;
+  batchId: { _id: string; name: string } | null;
+  startsAt: string;
+  endsAt: string;
+  durationMinutes: number;
+  meetingProvider: 'LINK' | 'ZOOM';
+  joinUrl?: string;
+  recordingUrl?: string;
+  status: 'SCHEDULED' | 'CANCELLED';
+  cancelReason?: string;
+  attendance: AttendanceTotals;
+}
+
+export interface ClassLearner {
+  applicationId: string;
+  applicationReference: string;
+  fullName: string;
+  email: string;
+  deleted: boolean;
+  inBatch: boolean;
+  status: AttendanceStatus | null;
+  /** How it was recorded: pressing Join, the class ending without them, or by hand. */
+  source?: 'JOIN' | 'AUTO' | 'ADMIN';
+  joinedAt?: string;
+}
+
+export interface AcademyClassDetail extends AcademyClass {
+  canMark: boolean;
+  learners: ClassLearner[];
+}
+
+export type ClassTab = 'upcoming' | 'past' | 'cancelled';
+
+export interface ClassPage extends Paged<AcademyClass> {
+  counts: Record<ClassTab, number>;
+  /** Whether the server can create Zoom meetings itself. */
+  zoomConfigured: boolean;
+}
+
+export interface ClassInput {
+  title: string;
+  batchId: string;
+  /** IST, YYYY-MM-DD. */
+  date: string;
+  /** IST, HH:MM (24-hour). */
+  time: string;
+  durationMinutes: number;
+  meetingProvider: 'LINK' | 'ZOOM';
+  joinUrl?: string;
+  /** Only when editing. */
+  recordingUrl?: string;
+}
+
+export interface LearnerAttendance {
+  applicationId: string;
+  applicationReference: string;
+  fullName: string;
+  email: string;
+  course: CoursePreference;
+  status: ApplicationStatus;
+  batch: { _id: string; name: string } | null;
+  attendance: AttendanceTotals;
+}
+
+export interface LearnerRecord {
+  profile: {
+    displayName: string;
+    phone?: string;
+    city?: string;
+    occupation?: string;
+    about?: string;
+    goal?: string;
+    linkedinUrl?: string;
+    githubUrl?: string;
+    websiteUrl?: string;
+    updatedAt: string;
+  } | null;
+  attendance: AttendanceTotals & { classes: { classId: string; title: string; startsAt: string; status: AttendanceStatus }[] };
+}
+
+export interface PaymentRow {
+  applicationId: string;
+  applicationReference: string;
+  fullName: string;
+  email: string;
+  deleted: boolean;
+  course: CoursePreference;
+  status: PaymentStatus;
+  amountPaise?: number;
+  paidAt?: string;
+  appliedAt: string;
+  method?: string;
+  paymentId?: string;
+  orderId?: string;
+  invoiceNumber?: string;
+  lastError?: string;
+}
+
+export interface PaymentPage extends Paged<PaymentRow> {
+  totals: Record<'collected' | 'outstanding' | 'failed', { count: number; paise: number }>;
+}
+
+const get = async <T>(path: string, query: object = {}): Promise<T> => {
+  const params = Object.fromEntries(Object.entries(query).filter(([, v]) => v !== '' && v !== undefined));
+  return (await api.get<ApiResponse<T>>(`/academy${path}`, { params })).data.data;
+};
+
+export const listBatches = () => get<Batch[]>('/batches');
+export const createBatch = async (body: { name: string; course: CourseId; capacity: number }) =>
+  (await api.post<ApiResponse<Batch>>('/academy/batches', body)).data.data;
+export const updateBatch = async (id: string, body: Partial<Pick<Batch, 'name' | 'capacity' | 'status'>>) =>
+  (await api.patch<ApiResponse<Batch>>(`/academy/batches/${id}`, body)).data.data;
+
+export const listClasses = (q: { when: ClassTab; batchId?: string; page?: number; limit?: number }) => get<ClassPage>('/classes', q);
+export const getClass = (id: string) => get<AcademyClassDetail>(`/classes/${id}`);
+/** Repeating the same idempotencyKey returns the class already made. */
+export const createClass = async (body: ClassInput & { idempotencyKey: string }) =>
+  (await api.post<ApiResponse<AcademyClassDetail>>('/academy/classes', body)).data.data;
+export const updateClass = async (id: string, body: ClassInput) =>
+  (await api.patch<ApiResponse<AcademyClassDetail>>(`/academy/classes/${id}`, body)).data.data;
+/** meetingRemoved is false when the class was cancelled but its Zoom meeting is still there. */
+export const cancelClass = async (id: string, reason?: string) =>
+  (await api.post<ApiResponse<AcademyClassDetail> & { meetingRemoved: boolean }>(`/academy/classes/${id}/cancel`, { reason })).data;
+export const markAttendance = async (id: string, marks: { applicationId: string; status: AttendanceStatus | null }[]) =>
+  (await api.put<ApiResponse<AcademyClassDetail>>(`/academy/classes/${id}/attendance`, { marks })).data.data;
+
+export const listAttendance = (q: { batchId?: string; search?: string; page?: number; limit?: number }) =>
+  get<Paged<LearnerAttendance>>('/attendance', q);
+export const getLearnerRecord = (id: string) => get<LearnerRecord>(`/applications/${encodeURIComponent(id)}/learner`);
+export const listPayments = (q: { status?: PaymentStatus | ''; search?: string; page?: number; limit?: number }) =>
+  get<PaymentPage>('/payments', q);
+
+/** The applicant's own Razorpay link: made if there isn't one yet, otherwise returned as it is. */
+export async function createPaymentLink(id: string): Promise<AcademyApplication> {
+  const { data } = await api.post<ApiResponse<AcademyApplication>>(`/academy/applications/${id}/payment-link`);
+  return data.data;
+}
+
+/** Asks Razorpay whether the link has been paid. */
+export async function checkPaymentLink(id: string): Promise<AcademyApplication> {
+  const { data } = await api.post<ApiResponse<AcademyApplication>>(`/academy/applications/${id}/payment-link/check`);
   return data.data;
 }

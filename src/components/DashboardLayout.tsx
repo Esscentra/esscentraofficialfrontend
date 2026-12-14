@@ -56,7 +56,7 @@ export function DashboardLayout() {
   const hubMode = pathname.startsWith('/app/ecosystem');
 
   const sections = useMemo(() => (hubMode ? [] : sectionsFor(user?.role)), [hubMode, user?.role]);
-  const tabs = hubMode ? null : tabsFor(pathname);
+  const tabs = tabsFor(pathname);
 
   const toggleSection = (id: string) =>
     setClosedSections((prev) =>

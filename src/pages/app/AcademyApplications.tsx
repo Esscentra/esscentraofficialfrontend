@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, ExternalLink, GraduationCap, Inbox, PhoneCall, Search, UserCheck } from 'lucide-react';
-import { PageHeader } from '@/components/ui/PageHeader';
+import { AlertTriangle, ExternalLink, GraduationCap, Inbox, PhoneCall, Search, Trash2, UserCheck } from 'lucide-react';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { Input } from '@/components/ui/Input';
@@ -10,7 +9,10 @@ import { Button } from '@/components/ui/Button';
 import { StatCard } from '@/components/ui/StatCard';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { LoadingCard } from '@/components/ui/LoadingCard';
+import { RowButton } from '@/components/ui/RowButton';
 import { useToast } from '@/components/ui/Toast';
+import { AcademyHeader } from '@/components/academy/AcademyHeader';
+import { DeleteLearnerModal, type LearnerToDelete } from '@/components/academy/DeleteLearnerModal';
 import { cn, getErrorMessage } from '@/lib/utils';
 import { formatDate } from '@/lib/format';
 import {
@@ -68,7 +70,17 @@ function ProgrammeCard() {
     <section className="glass-card mb-6 p-5 sm:p-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-base font-semibold text-white">{PROGRAMME.name}</h2>
-        {registration && <StatusBadge tone={REGISTRATION[registration].tone}>{REGISTRATION[registration].label}</StatusBadge>}
+        <div className="flex flex-wrap items-center gap-4">
+          {registration && <StatusBadge tone={REGISTRATION[registration].tone}>{REGISTRATION[registration].label}</StatusBadge>}
+          <a
+            href="https://www.esscentra.in/academy"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-300 transition hover:text-brand-200"
+          >
+            Open Academy page <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+          </a>
+        </div>
       </div>
       <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
@@ -101,6 +113,7 @@ export default function AcademyApplicationsPage() {
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
+  const [deleting, setDeleting] = useState<LearnerToDelete | null>(null);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -173,24 +186,30 @@ export default function AcademyApplicationsPage() {
     },
     { key: 'owner', header: 'Owner', render: (a) => assigneeName(a.assignedTo) || <span className="text-slate-500">—</span> },
     { key: 'createdAt', header: 'Received', className: 'whitespace-nowrap', render: (a) => formatDate(a.createdAt) },
+    {
+      key: 'actions',
+      header: '',
+      render: (a) => (
+        <RowButton
+          danger
+          title="Delete learner"
+          aria-label={`Delete ${a.fullName}, ${a.applicationReference}`}
+          onClick={(e) => {
+            e.stopPropagation(); // the row itself opens the application
+            setDeleting({ id: a.id, applicationReference: a.applicationReference, fullName: a.fullName, paid: a.payment === 'PAID' });
+          }}
+        >
+          <Trash2 className="h-4 w-4" />
+        </RowButton>
+      ),
+    },
   ];
 
   return (
     <div>
-      <PageHeader
-        eyebrow="E-Academy"
+      <AcademyHeader
         title="Esscentra Academy"
         subtitle="Everyone who applied at esscentra.in/academy. Only super admins can see this."
-        action={
-          <a
-            href="https://www.esscentra.in/academy"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-300 transition hover:text-brand-200"
-          >
-            Open Academy page <ExternalLink className="h-3.5 w-3.5" aria-hidden />
-          </a>
-        }
       />
 
       {/* Totals across every application, whatever is filtered below. */}
@@ -309,6 +328,17 @@ export default function AcademyApplicationsPage() {
           )}
         </>
       )}
+
+      <DeleteLearnerModal
+        learner={deleting}
+        onClose={() => setDeleting(null)}
+        onDeleted={() => {
+          setDeleting(null);
+          // The last row of the last page leaves that page empty.
+          if (items.length === 1 && page > 1) setPage(page - 1);
+          else load();
+        }}
+      />
     </div>
   );
 }

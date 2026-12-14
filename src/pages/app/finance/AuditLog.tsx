@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   Building2,
   FileText,
+  GraduationCap,
   History,
   IndianRupee,
   ScrollText,
@@ -39,6 +40,10 @@ const ENTITY_META: Record<string, { icon: LucideIcon; label: string; tone: 'blue
   COMMITMENT_EXPENSE: { icon: Wallet, label: 'Fund usage', tone: 'amber' },
   PROFIT_DISTRIBUTION: { icon: IndianRupee, label: 'Distribution', tone: 'teal' },
   INVESTOR_DOCUMENT: { icon: FileText, label: 'Document', tone: 'blue' },
+  ACADEMY_LEARNER: { icon: GraduationCap, label: 'Academy learner', tone: 'violet' },
+  ACADEMY_BATCH: { icon: GraduationCap, label: 'Academy batch', tone: 'violet' },
+  ACADEMY_CLASS: { icon: GraduationCap, label: 'Academy class', tone: 'violet' },
+  ACADEMY_ATTENDANCE: { icon: GraduationCap, label: 'Academy attendance', tone: 'violet' },
 };
 
 const ACTION_TONE: Record<string, 'green' | 'amber' | 'red' | 'blue' | 'teal'> = {

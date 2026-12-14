@@ -219,6 +219,12 @@ export const SECTION_TABS: SectionTab[][] = [
     { to: '/app/investor/documents', label: 'Documents' },
     { to: '/app/investor/notifications', label: 'Updates' },
   ],
+  [
+    { to: '/app/ecosystem/e-academy', label: 'Applications' },
+    { to: '/app/ecosystem/e-academy/classes', label: 'Classes' },
+    { to: '/app/ecosystem/e-academy/attendance', label: 'Attendance' },
+    { to: '/app/ecosystem/e-academy/payments', label: 'Payments' },
+  ],
 ];
 
 /** The tab group the current page belongs to, if any. */

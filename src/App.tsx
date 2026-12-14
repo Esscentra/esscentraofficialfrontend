@@ -33,6 +33,9 @@ const ContactsPage = lazy(() => import('./pages/app/Contacts'));
 const InquiriesPage = lazy(() => import('./pages/app/Inquiries'));
 const AcademyApplicationsPage = lazy(() => import('./pages/app/AcademyApplications'));
 const AcademyApplicationDetailPage = lazy(() => import('./pages/app/AcademyApplicationDetail'));
+const AcademyClassesPage = lazy(() => import('./pages/app/AcademyClasses'));
+const AcademyAttendancePage = lazy(() => import('./pages/app/AcademyAttendance'));
+const AcademyPaymentsPage = lazy(() => import('./pages/app/AcademyPayments'));
 const BlogPage = lazy(() => import('./pages/app/Blog'));
 const BlogEditorPage = lazy(() => import('./pages/app/BlogEditor'));
 const NewsletterPage = lazy(() => import('./pages/app/Newsletter'));
@@ -171,6 +174,9 @@ export default function App() {
         {/* Esscentra Academy applications: applicants' personal details, so
             super admins only. The investor can open the hub but not this. */}
         <Route path="ecosystem/e-academy" element={<SuperAdminRoute><AcademyApplicationsPage /></SuperAdminRoute>} />
+        <Route path="ecosystem/e-academy/classes" element={<SuperAdminRoute><AcademyClassesPage /></SuperAdminRoute>} />
+        <Route path="ecosystem/e-academy/attendance" element={<SuperAdminRoute><AcademyAttendancePage /></SuperAdminRoute>} />
+        <Route path="ecosystem/e-academy/payments" element={<SuperAdminRoute><AcademyPaymentsPage /></SuperAdminRoute>} />
         <Route path="ecosystem/e-academy/:id" element={<SuperAdminRoute><AcademyApplicationDetailPage /></SuperAdminRoute>} />
         {/* One sub-product: its ledger, agreement and live data. */}
         <Route path="ecosystem/:slug" element={<EcosystemRoute><PlatformDashboardPage /></EcosystemRoute>} />
