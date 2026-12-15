@@ -607,6 +607,22 @@ export const createBatch = async (body: { name: string; course: CourseId; capaci
 export const updateBatch = async (id: string, body: Partial<Pick<Batch, 'name' | 'capacity' | 'status' | 'meetingUrl'>>) =>
   (await api.patch<ApiResponse<Batch>>(`/academy/batches/${id}`, body)).data.data;
 /** A new Google Meet room for the batch; its sessions still to come get the new link. */
+export interface MeetSetup {
+  connected: boolean;
+  /** 'env': set up on the server itself, so the CRM can't change it. */
+  source: 'env' | 'crm';
+  hasClient: boolean;
+  clientId: string | null;
+  connectedAt: string | null;
+  /** Must be listed under "Authorized redirect URIs" on the Google OAuth client. */
+  redirectUri: string;
+}
+export const getMeetSetup = () => get<MeetSetup>('/google-meet');
+export const saveMeetClient = async (body: { clientId: string; clientSecret: string }) =>
+  (await api.put<ApiResponse<MeetSetup>>('/academy/google-meet/client', body)).data.data;
+/** Google's permission page to send the browser to. */
+export const connectMeet = async () => (await api.post<ApiResponse<{ url: string }>>('/academy/google-meet/connect')).data.data;
+export const disconnectMeet = async () => (await api.delete<ApiResponse<MeetSetup>>('/academy/google-meet')).data.data;
 /** Deletes a batch and its sessions; its learners wait for a batch again. */
 export const deleteBatch = async (id: string) =>
   (await api.delete<ApiResponse<{ sessions: number; learners: number }>>(`/academy/batches/${id}`)).data.data;

@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRightLeft, CalendarPlus, Copy, Trash2, Hourglass, Link2, Pencil, Plus, RefreshCw, UserMinus, UserPlus, Users, Video } from 'lucide-react';
+import { ArrowRightLeft, CalendarPlus, Copy, Trash2, Hourglass, Pencil, Plus, RefreshCw, UserMinus, UserPlus, Users, Video } from 'lucide-react';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Select } from '@/components/ui/Field';
-import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -14,6 +13,7 @@ import { AcademyHeader } from '@/components/academy/AcademyHeader';
 import { BatchesModal } from '@/components/academy/BatchesModal';
 import { ClassFormModal } from '@/components/academy/ClassFormModal';
 import { PlanSessionsModal } from '@/components/academy/PlanSessionsModal';
+import { GoogleMeetConnect } from '@/components/academy/GoogleMeetConnect';
 import { useInvestorData as useData } from './investor/useInvestorData';
 import { cn, getErrorMessage } from '@/lib/utils';
 import {
@@ -26,7 +26,6 @@ import {
   makersOf,
   newBatchMeetLink,
   updateApplication,
-  updateBatch,
   type AcademyClass,
   type ApplicationSummary,
   type Batch,
@@ -60,11 +59,9 @@ function Seats({ b }: { b: Batch }) {
   );
 }
 
-/** The batch's one Google Meet link: shown, copied, pasted or made anew. */
+/** The batch's one Google Meet link, made by Google Meet: shown, copied or made anew. */
 function BatchMeetLink({ batch, canMake, onChanged }: { batch: Batch; canMake: boolean; onChanged: () => void }) {
   const toast = useToast();
-  const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -77,7 +74,6 @@ function BatchMeetLink({ batch, canMake, onChanged }: { batch: Batch; canMake: b
     try {
       await work();
       toast.success(done, 'Every upcoming session of this batch uses it now.');
-      setEditing(false);
       onChanged();
     } catch (e) {
       setError(getErrorMessage(e).replace(/^[a-zA-Z]+: /, ''));
@@ -97,7 +93,7 @@ function BatchMeetLink({ batch, canMake, onChanged }: { batch: Batch; canMake: b
             {safeLink.replace(/^https:\/\//, '')}
           </a>
         ) : (
-          <StatusBadge tone="amber">No link yet</StatusBadge>
+          <StatusBadge tone="amber">{canMake ? 'No link yet' : 'Waiting for Google Meet'}</StatusBadge>
         )}
         <div className="ml-auto flex flex-wrap gap-2">
           {batch.meetingUrl && (
@@ -115,45 +111,16 @@ function BatchMeetLink({ batch, canMake, onChanged }: { batch: Batch; canMake: b
             </Button>
           )}
           {canMake && (
-            <Button size="sm" variant="ghost" loading={busy && !editing} disabled={busy} onClick={() => void run(() => newBatchMeetLink(batch._id), 'New Google Meet link made')}>
+            <Button size="sm" variant="ghost" loading={busy} disabled={busy} onClick={() => void run(() => newBatchMeetLink(batch._id), 'New Google Meet link made')}>
               <RefreshCw /> {batch.meetingUrl ? 'New link' : 'Make link'}
             </Button>
           )}
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={busy}
-            onClick={() => {
-              setValue(batch.meetingUrl ?? '');
-              setError('');
-              setEditing((v) => !v);
-            }}
-          >
-            <Link2 /> {batch.meetingUrl ? 'Change' : 'Paste link'}
-          </Button>
         </div>
       </div>
       <p className="mt-1 text-xs text-slate-400">
         Every session of {batch.name} uses this one link. Each batch has its own.
-        {!batch.meetingUrl && !canMake && ' Make one at meet.google.com (New meeting → Create a meeting for later) and paste it here.'}
+        {!batch.meetingUrl && !canMake && ' It\'s made automatically once Google Meet is connected (above).'}
       </p>
-      {editing && (
-        <form
-          className="mt-3 flex flex-wrap items-end gap-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!/^https:\/\/[^\s]+$/i.test(value.trim())) return setError('Paste the full link, starting with https://meet.google.com/.');
-            void run(() => updateBatch(batch._id, { meetingUrl: value.trim() }), 'Meet link saved');
-          }}
-        >
-          <div className="min-w-[240px] flex-1">
-            <Input label="Google Meet link" type="url" value={value} onChange={(e) => setValue(e.target.value)} placeholder="https://meet.google.com/abc-defg-hij" required />
-          </div>
-          <Button type="submit" size="sm" loading={busy} disabled={!value.trim() || value.trim() === batch.meetingUrl}>
-            Save link
-          </Button>
-        </form>
-      )}
       {error && (
         <p role="alert" className="mt-2 text-sm text-rose-300">
           {error}
@@ -322,6 +289,7 @@ export default function AcademyBatchesPage() {
   return (
     <div>
       <AcademyHeader title="Batches" subtitle="Paid learners wait here for a batch. Group them, move them, and plan each batch's sessions." />
+      <GoogleMeetConnect onChanged={reloadAll} />
 
       {loadError ? (
         <ErrorState message={loadError} onRetry={reloadAll} title="Could not load batches" />

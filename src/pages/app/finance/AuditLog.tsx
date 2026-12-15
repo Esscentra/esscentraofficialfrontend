@@ -44,6 +44,7 @@ const ENTITY_META: Record<string, { icon: LucideIcon; label: string; tone: 'blue
   ACADEMY_BATCH: { icon: GraduationCap, label: 'Academy batch', tone: 'violet' },
   ACADEMY_CLASS: { icon: GraduationCap, label: 'Academy class', tone: 'violet' },
   ACADEMY_ATTENDANCE: { icon: GraduationCap, label: 'Academy attendance', tone: 'violet' },
+  ACADEMY_SETTING: { icon: GraduationCap, label: 'Academy settings', tone: 'violet' },
 };
 
 const ACTION_TONE: Record<string, 'green' | 'amber' | 'red' | 'blue' | 'teal'> = {

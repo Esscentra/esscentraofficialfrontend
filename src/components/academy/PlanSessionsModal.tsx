@@ -5,7 +5,7 @@ import { Select } from '@/components/ui/Field';
 import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/Toast';
 import { cn, getErrorMessage } from '@/lib/utils';
-import { createClass, defaultProvider, providerOptions, updateBatch, type Batch, type ClassInput, type MeetingMakers } from '@/lib/academyApi';
+import { createClass, defaultProvider, providerOptions, type Batch, type ClassInput, type MeetingMakers } from '@/lib/academyApi';
 
 /* Plan a batch's whole run at once: pick the first day, the weekdays and the time,
    and every session is scheduled. Each one can still be moved on its own later. */
@@ -76,9 +76,7 @@ export function PlanSessionsModal({
   }, [open, makers.meet, makers.zoom]);
 
   const dates = useMemo(() => sessionDates(start, days, count), [start, days, count]);
-  // No link on the batch and Google not connected: ask for the batch's link here, once.
-  const needsBatchLink = provider === 'MEET' && !batch?.meetingUrl && !makers.meet;
-  const ready = !!batch && (!needsBatchLink || /^https:\/\/\S+$/.test(link.trim())) && dates.length === count && !!time && minutes >= 15 && count >= 1 && count <= 40 && prefix.trim().length >= 2;
+  const ready = !!batch && dates.length === count && !!time && minutes >= 15 && count >= 1 && count <= 40 && prefix.trim().length >= 2;
 
   const submit = async () => {
     if (!ready || busy || !batch) return;
@@ -86,7 +84,6 @@ export function PlanSessionsModal({
     setError('');
     let made = done;
     try {
-      if (needsBatchLink && done === 0) await updateBatch(batch._id, { meetingUrl: link.trim() });
       for (let i = done; i < dates.length; i++) {
         keys.current[i] ??= crypto.randomUUID();
         await createClass({
@@ -165,24 +162,14 @@ export function PlanSessionsModal({
           onChange={(e) => setProvider(e.target.value as ClassInput['meetingProvider'])}
           options={providerOptions(makers, provider)}
         />
-        {provider === 'MEET' && !needsBatchLink && (
-          <p className="-mt-2 break-all text-xs text-slate-400">
+        {provider === 'MEET' && (
+          <p className={`-mt-2 break-all text-xs ${batch?.meetingUrl || makers.meet ? 'text-slate-400' : 'text-amber-200'}`}>
             {batch?.meetingUrl
               ? `Every session uses ${batch.meetingUrl}`
-              : 'A Google Meet link is made for this batch, and every session uses it. Other batches get their own.'}
+              : makers.meet
+                ? 'A Google Meet link is made for this batch automatically, and every session uses it. Other batches get their own.'
+                : 'Google Meet isn\'t connected yet. The sessions are saved now and get this batch\'s Meet link automatically as soon as you connect it (top of the Batches page).'}
           </p>
-        )}
-        {needsBatchLink && (
-          <Input
-            label="Google Meet link for this batch"
-            type="url"
-            value={link}
-            disabled={locked}
-            onChange={(e) => setLink(e.target.value)}
-            placeholder="https://meet.google.com/abc-defg-hij"
-            hint="Make one at meet.google.com (New meeting → Create a meeting for later). Every session of this batch uses it; other batches need their own."
-            required
-          />
         )}
         {provider === 'LINK' && (
           <Input
