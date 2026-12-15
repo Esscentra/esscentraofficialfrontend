@@ -73,6 +73,7 @@ export function ClassFormModal({
             durationMinutes: editing.durationMinutes,
             meetingProvider: editing.meetingProvider,
             joinUrl: editing.meetingProvider === 'LINK' ? (editing.joinUrl ?? '') : '',
+            // A class from before batch links, still on its own pasted link, keeps it until changed.
             recordingUrl: editing.recordingUrl ?? '',
           }
         : blank(choices[0]?._id ?? '', makers),
@@ -81,6 +82,7 @@ export function ClassFormModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  const batchLink = batches.find((b) => b._id === form.batchId)?.meetingUrl;
   const set = <K extends keyof ClassInput>(k: K, v: ClassInput[K]) => setForm((f) => ({ ...f, [k]: v }));
   const ready = form.title.trim().length >= 3 && !!form.batchId && !!form.date && !!form.time && form.durationMinutes >= 15;
 
@@ -147,14 +149,21 @@ export function ClassFormModal({
         </div>
         {locked && <p className="text-xs text-slate-400">Attendance is marked, so the batch and start time can't change.</p>}
 
-        {providerOptions(makers, form.meetingProvider).length > 1 && (
-          <Select
-            label="Meeting"
-            aria-label="Meeting"
-            value={form.meetingProvider}
-            onChange={(e) => set('meetingProvider', e.target.value as ClassInput['meetingProvider'])}
-            options={providerOptions(makers, form.meetingProvider)}
-          />
+        <Select
+          label="Meeting"
+          aria-label="Meeting"
+          value={form.meetingProvider}
+          onChange={(e) => set('meetingProvider', e.target.value as ClassInput['meetingProvider'])}
+          options={providerOptions(makers, form.meetingProvider)}
+        />
+        {form.meetingProvider === 'MEET' && (
+          <p className="-mt-2 break-all text-xs text-slate-400">
+            {batchLink
+              ? `Learners join ${batchLink}`
+              : makers.meet
+                ? 'A Google Meet link is made for this batch when you save, and every session of the batch uses it.'
+                : 'This batch has no Google Meet link yet. Add one on the Batches page, or choose "A different link for this class".'}
+          </p>
         )}
         {form.meetingProvider === 'LINK' && (
           <Input

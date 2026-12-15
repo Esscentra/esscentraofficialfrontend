@@ -450,6 +450,8 @@ export interface Batch {
   status: 'ACTIVE' | 'COMPLETED';
   /** Enrolled learners in the batch now. */
   learners: number;
+  /** The one Google Meet link every session of this batch uses. */
+  meetingUrl?: string;
 }
 
 export const ATTENDANCE_STATUSES = ['PRESENT', 'LATE', 'ABSENT'] as const;
@@ -510,7 +512,7 @@ export interface ClassPage extends Paged<AcademyClass> {
   meetConfigured?: boolean;
 }
 
-/** LINK: a pasted Google Meet or Zoom link. MEET / ZOOM: the server makes the meeting. */
+/** MEET: the batch's own Google Meet link, shared by all its sessions. LINK: a link pasted for one class. ZOOM: the server makes a Zoom meeting. */
 export type MeetingProvider = 'LINK' | 'MEET' | 'ZOOM';
 /** Which meetings the server can make itself. */
 export interface MeetingMakers {
@@ -521,13 +523,13 @@ export const makersOf = (p?: { meetConfigured?: boolean; zoomConfigured?: boolea
   meet: !!p?.meetConfigured,
   zoom: !!p?.zoomConfigured,
 });
-/** Google Meet first, whenever the server can make one. */
-export const defaultProvider = (m: MeetingMakers): MeetingProvider => (m.meet ? 'MEET' : m.zoom ? 'ZOOM' : 'LINK');
-export const providerOptions = (m: MeetingMakers, current?: MeetingProvider, many = false) =>
+/** Every session uses its batch's Google Meet link unless told otherwise. */
+export const defaultProvider = (_m?: MeetingMakers): MeetingProvider => 'MEET';
+export const providerOptions = (m: MeetingMakers, current?: MeetingProvider) =>
   [
-    (m.meet || current === 'MEET') && { value: 'MEET', label: many ? 'Create a Google Meet for each session' : 'Create a Google Meet for me' },
-    (m.zoom || current === 'ZOOM') && { value: 'ZOOM', label: many ? 'Create a Zoom meeting for each session' : 'Create a Zoom meeting for me' },
-    { value: 'LINK', label: many ? 'Use one meeting link for all' : 'Paste a meeting link' },
+    { value: 'MEET', label: "The batch's Google Meet link (same for every session)" },
+    (m.zoom || current === 'ZOOM') && { value: 'ZOOM', label: 'Create a Zoom meeting for me' },
+    { value: 'LINK', label: 'A different link for this class' },
   ].filter((o): o is { value: MeetingProvider; label: string } => !!o);
 export const MEETING_NAME: Record<MeetingProvider, string> = { MEET: 'Google Meet', ZOOM: 'Zoom', LINK: 'meeting' };
 
@@ -602,8 +604,11 @@ const get = async <T>(path: string, query: object = {}): Promise<T> => {
 export const listBatches = () => get<Batch[]>('/batches');
 export const createBatch = async (body: { name: string; course: CourseId; capacity: number }) =>
   (await api.post<ApiResponse<Batch>>('/academy/batches', body)).data.data;
-export const updateBatch = async (id: string, body: Partial<Pick<Batch, 'name' | 'capacity' | 'status'>>) =>
+export const updateBatch = async (id: string, body: Partial<Pick<Batch, 'name' | 'capacity' | 'status' | 'meetingUrl'>>) =>
   (await api.patch<ApiResponse<Batch>>(`/academy/batches/${id}`, body)).data.data;
+/** A new Google Meet room for the batch; its sessions still to come get the new link. */
+export const newBatchMeetLink = async (id: string) =>
+  (await api.post<ApiResponse<Batch>>(`/academy/batches/${id}/meet-link`)).data.data;
 
 export const listClasses = (q: { when: ClassTab; batchId?: string; page?: number; limit?: number }) => get<ClassPage>('/classes', q);
 export const getClass = (id: string) => get<AcademyClassDetail>(`/classes/${id}`);
