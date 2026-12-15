@@ -611,15 +611,13 @@ export interface MeetSetup {
   connected: boolean;
   /** 'env': set up on the server itself, so the CRM can't change it. */
   source: 'env' | 'crm';
+  /** GOOGLE_MEET_CLIENT_ID and GOOGLE_MEET_CLIENT_SECRET are in the server's .env. */
   hasClient: boolean;
-  clientId: string | null;
   connectedAt: string | null;
   /** Must be listed under "Authorized redirect URIs" on the Google OAuth client. */
   redirectUri: string;
 }
 export const getMeetSetup = () => get<MeetSetup>('/google-meet');
-export const saveMeetClient = async (body: { clientId: string; clientSecret: string }) =>
-  (await api.put<ApiResponse<MeetSetup>>('/academy/google-meet/client', body)).data.data;
 /** Google's permission page to send the browser to. */
 export const connectMeet = async () => (await api.post<ApiResponse<{ url: string }>>('/academy/google-meet/connect')).data.data;
 export const disconnectMeet = async () => (await api.delete<ApiResponse<MeetSetup>>('/academy/google-meet')).data.data;
