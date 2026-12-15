@@ -221,6 +221,7 @@ export const SECTION_TABS: SectionTab[][] = [
   ],
   [
     { to: '/app/ecosystem/e-academy', label: 'Applications' },
+    { to: '/app/ecosystem/e-academy/batches', label: 'Batches' },
     { to: '/app/ecosystem/e-academy/classes', label: 'Classes' },
     { to: '/app/ecosystem/e-academy/attendance', label: 'Attendance' },
     { to: '/app/ecosystem/e-academy/payments', label: 'Payments' },

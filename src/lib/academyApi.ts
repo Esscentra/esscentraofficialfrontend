@@ -160,6 +160,9 @@ export interface ApplicationSummary {
   startPeriod?: string;
   payment: PaymentStatus;
   amountPaise?: number;
+  paidAt?: string;
+  batch?: { _id: string; name: string } | null;
+  batchSince?: string;
 }
 
 export interface StatusChange {
@@ -317,7 +320,9 @@ interface RawSummary {
   coursePreference?: { selectedCourse?: CoursePreference };
   financialReadiness?: { courseFeeReadiness?: string };
   availability?: { preferredStartPeriod?: string };
-  payment?: { status?: PaymentStatus; amountPaise?: number };
+  payment?: { status?: PaymentStatus; amountPaise?: number; paidAt?: string };
+  batchId?: { _id: string; name: string } | null;
+  batchSince?: string;
 }
 
 const mapSummary = (r: RawSummary): ApplicationSummary => ({
@@ -336,6 +341,9 @@ const mapSummary = (r: RawSummary): ApplicationSummary => ({
   startPeriod: r.availability?.preferredStartPeriod,
   payment: r.payment?.status ?? 'NOT_REQUIRED',
   amountPaise: r.payment?.amountPaise,
+  paidAt: r.payment?.paidAt,
+  batch: r.batchId ?? null,
+  batchSince: r.batchSince,
 });
 
 export interface ApplicationQuery {
@@ -343,6 +351,8 @@ export interface ApplicationQuery {
   course?: CoursePreference | '';
   payment?: PaymentStatus | '';
   search?: string;
+  /** 'none': enrolled learners waiting for a batch; an id: the learners in that batch. */
+  batch?: string;
   page?: number;
   limit?: number;
 }
