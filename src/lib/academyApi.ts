@@ -474,7 +474,7 @@ export interface AcademyClass {
   startsAt: string;
   endsAt: string;
   durationMinutes: number;
-  meetingProvider: 'LINK' | 'ZOOM';
+  meetingProvider: MeetingProvider;
   joinUrl?: string;
   recordingUrl?: string;
   status: 'SCHEDULED' | 'CANCELLED';
@@ -506,7 +506,30 @@ export interface ClassPage extends Paged<AcademyClass> {
   counts: Record<ClassTab, number>;
   /** Whether the server can create Zoom meetings itself. */
   zoomConfigured: boolean;
+  /** Whether the server can create Google Meet links itself. */
+  meetConfigured?: boolean;
 }
+
+/** LINK: a pasted Google Meet or Zoom link. MEET / ZOOM: the server makes the meeting. */
+export type MeetingProvider = 'LINK' | 'MEET' | 'ZOOM';
+/** Which meetings the server can make itself. */
+export interface MeetingMakers {
+  meet: boolean;
+  zoom: boolean;
+}
+export const makersOf = (p?: { meetConfigured?: boolean; zoomConfigured?: boolean } | null): MeetingMakers => ({
+  meet: !!p?.meetConfigured,
+  zoom: !!p?.zoomConfigured,
+});
+/** Google Meet first, whenever the server can make one. */
+export const defaultProvider = (m: MeetingMakers): MeetingProvider => (m.meet ? 'MEET' : m.zoom ? 'ZOOM' : 'LINK');
+export const providerOptions = (m: MeetingMakers, current?: MeetingProvider, many = false) =>
+  [
+    (m.meet || current === 'MEET') && { value: 'MEET', label: many ? 'Create a Google Meet for each session' : 'Create a Google Meet for me' },
+    (m.zoom || current === 'ZOOM') && { value: 'ZOOM', label: many ? 'Create a Zoom meeting for each session' : 'Create a Zoom meeting for me' },
+    { value: 'LINK', label: many ? 'Use one meeting link for all' : 'Paste a meeting link' },
+  ].filter((o): o is { value: MeetingProvider; label: string } => !!o);
+export const MEETING_NAME: Record<MeetingProvider, string> = { MEET: 'Google Meet', ZOOM: 'Zoom', LINK: 'meeting' };
 
 export interface ClassInput {
   title: string;
@@ -516,7 +539,7 @@ export interface ClassInput {
   /** IST, HH:MM (24-hour). */
   time: string;
   durationMinutes: number;
-  meetingProvider: 'LINK' | 'ZOOM';
+  meetingProvider: MeetingProvider;
   joinUrl?: string;
   /** Only when editing. */
   recordingUrl?: string;
@@ -589,7 +612,7 @@ export const createClass = async (body: ClassInput & { idempotencyKey: string })
   (await api.post<ApiResponse<AcademyClassDetail>>('/academy/classes', body)).data.data;
 export const updateClass = async (id: string, body: ClassInput) =>
   (await api.patch<ApiResponse<AcademyClassDetail>>(`/academy/classes/${id}`, body)).data.data;
-/** meetingRemoved is false when the class was cancelled but its Zoom meeting is still there. */
+/** meetingRemoved is false when the class was cancelled but its Google Meet or Zoom meeting is still there. */
 export const cancelClass = async (id: string, reason?: string) =>
   (await api.post<ApiResponse<AcademyClassDetail> & { meetingRemoved: boolean }>(`/academy/classes/${id}/cancel`, { reason })).data;
 export const markAttendance = async (id: string, marks: { applicationId: string; status: AttendanceStatus | null }[]) =>

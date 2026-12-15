@@ -5,7 +5,7 @@ import { Select } from '@/components/ui/Field';
 import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/Toast';
 import { cn, getErrorMessage } from '@/lib/utils';
-import { createClass, type Batch, type ClassInput } from '@/lib/academyApi';
+import { createClass, defaultProvider, providerOptions, type Batch, type ClassInput, type MeetingMakers } from '@/lib/academyApi';
 
 /* Plan a batch's whole run at once: pick the first day, the weekdays and the time,
    and every session is scheduled. Each one can still be moved on its own later. */
@@ -40,13 +40,13 @@ const label = (date: string) =>
 export function PlanSessionsModal({
   open,
   batch,
-  zoomConfigured,
+  makers,
   onClose,
   onDone,
 }: {
   open: boolean;
   batch: Batch | null;
-  zoomConfigured: boolean;
+  makers: MeetingMakers;
   onClose: () => void;
   onDone: () => void;
 }) {
@@ -71,8 +71,9 @@ export function PlanSessionsModal({
     setDone(0);
     setError('');
     setStart(todayIst());
-    setProvider(zoomConfigured ? 'ZOOM' : 'LINK');
-  }, [open, zoomConfigured]);
+    setProvider(defaultProvider(makers));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, makers.meet, makers.zoom]);
 
   const dates = useMemo(() => sessionDates(start, days, count), [start, days, count]);
   const ready = !!batch && dates.length === count && !!time && minutes >= 15 && count >= 1 && count <= 40 && prefix.trim().length >= 2;
@@ -153,28 +154,25 @@ export function PlanSessionsModal({
           <Input label="Minutes each" type="number" min={15} max={480} value={minutes || ''} disabled={locked} onChange={(e) => setMinutes(Number(e.target.value))} required />
           <Input label="Name" value={prefix} disabled={locked} onChange={(e) => setPrefix(e.target.value)} maxLength={80} hint={`"${prefix.trim() || 'Session'} 1", "… 2"`} />
         </div>
-        {zoomConfigured && (
+        {providerOptions(makers, provider, true).length > 1 && (
           <Select
-            label="Zoom meeting"
-            aria-label="Zoom meeting"
+            label="Meeting"
+            aria-label="Meeting"
             value={provider}
             disabled={locked}
             onChange={(e) => setProvider(e.target.value as ClassInput['meetingProvider'])}
-            options={[
-              { value: 'ZOOM', label: 'Create one in Zoom for each session' },
-              { value: 'LINK', label: 'Use one Zoom link for all' },
-            ]}
+            options={providerOptions(makers, provider, true)}
           />
         )}
         {provider === 'LINK' && (
           <Input
-            label="Zoom link (optional)"
+            label="Meeting link (optional)"
             type="url"
             value={link}
             disabled={locked}
             onChange={(e) => setLink(e.target.value)}
-            placeholder="https://us05web.zoom.us/j/…"
-            hint="A recurring meeting's join link works for every session. You can also add links one by one later."
+            placeholder="https://meet.google.com/abc-defg-hij"
+            hint="One Google Meet link can be used for every session. You can also add links one by one later."
           />
         )}
 

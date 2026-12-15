@@ -16,7 +16,7 @@ import { BatchesModal } from '@/components/academy/BatchesModal';
 import { ClassFormModal } from '@/components/academy/ClassFormModal';
 import { useInvestorData as useData } from './investor/useInvestorData';
 import { cn, getErrorMessage } from '@/lib/utils';
-import { COURSE_LABEL, cancelClass, listBatches, listClasses, type AcademyClass, type ClassTab } from '@/lib/academyApi';
+import { COURSE_LABEL, cancelClass, listBatches, listClasses, makersOf, type AcademyClass, type ClassTab } from '@/lib/academyApi';
 
 const TABS: { key: ClassTab; label: string; empty: string }[] = [
   { key: 'upcoming', label: 'Upcoming', empty: 'Schedule a class and it appears here, and on the profile of every learner in its batch.' },
@@ -40,7 +40,7 @@ function CancelClassModal({ cls, onClose, onDone }: { cls: AcademyClass | null; 
     try {
       const res = await cancelClass(cls._id, reason.trim() || undefined);
       if (res.meetingRemoved) toast.success('Class cancelled');
-      else toast.info('Class cancelled', "Its Zoom meeting couldn't be removed. Delete it in Zoom.");
+      else toast.info('Class cancelled', "Its meeting couldn't be removed. Delete it in Google Calendar or Zoom.");
       setReason('');
       onDone();
     } catch (e) {
@@ -60,7 +60,7 @@ function CancelClassModal({ cls, onClose, onDone }: { cls: AcademyClass | null; 
         }}
       >
         <p className="text-sm leading-relaxed text-slate-300">
-          Learners will see "{cls?.title}" as cancelled on their profile, without its Zoom link. They aren't emailed, so tell them too. A
+          Learners will see "{cls?.title}" as cancelled on their profile, without its meeting link. They aren't emailed, so tell them too. A
           cancelled class can't be reopened.
         </p>
         <Input
@@ -83,7 +83,7 @@ function CancelClassModal({ cls, onClose, onDone }: { cls: AcademyClass | null; 
   );
 }
 
-/** E-Academy classes: schedule them per batch, share the Zoom link, mark attendance. Super admins only. */
+/** E-Academy classes: schedule them per batch, share the meeting link, mark attendance. Super admins only. */
 export default function AcademyClassesPage() {
   const toast = useToast();
   const [tab, setTab] = useState<ClassTab>('upcoming');
@@ -110,7 +110,7 @@ export default function AcademyClassesPage() {
   const copyLink = (url: string) =>
     navigator.clipboard
       .writeText(url)
-      .then(() => toast.success('Zoom link copied'))
+      .then(() => toast.success('Meeting link copied'))
       .catch(() => toast.error('Could not copy the link'));
 
   const schedule = (
@@ -121,7 +121,7 @@ export default function AcademyClassesPage() {
 
   return (
     <div>
-      <AcademyHeader title="Classes" subtitle="Schedule Zoom classes for each batch. Enrolled learners see them on their profile." />
+      <AcademyHeader title="Classes" subtitle="Schedule live classes on Google Meet for each batch. Enrolled learners see them on their profile." />
 
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-wrap gap-1" role="group" aria-label="Show classes">
@@ -210,7 +210,7 @@ export default function AcademyClassesPage() {
                     ) : (
                       !c.joinUrl && (
                         <p className="mt-2">
-                          <StatusBadge tone="amber">Zoom link missing</StatusBadge>
+                          <StatusBadge tone="amber">Meeting link missing</StatusBadge>
                         </p>
                       )
                     )}
@@ -250,7 +250,7 @@ export default function AcademyClassesPage() {
         open={form.open}
         editing={form.editing}
         batches={batches.data ?? []}
-        zoomConfigured={!!data?.zoomConfigured}
+        makers={makersOf(data)}
         onClose={() => setForm((f) => ({ ...f, open: false }))}
         onSaved={() => {
           setForm((f) => ({ ...f, open: false }));

@@ -20,6 +20,7 @@ import {
   listApplications,
   listBatches,
   listClasses,
+  makersOf,
   updateApplication,
   type AcademyClass,
   type ApplicationSummary,
@@ -370,7 +371,7 @@ export default function AcademyBatchesPage() {
                         <p className="break-words font-medium text-white">{c.title}</p>
                         {!c.joinUrl && (
                           <p className="mt-1">
-                            <StatusBadge tone="amber">Zoom link missing</StatusBadge>
+                            <StatusBadge tone="amber">Meeting link missing</StatusBadge>
                           </p>
                         )}
                       </div>
@@ -401,7 +402,7 @@ export default function AcademyBatchesPage() {
       <PlanSessionsModal
         open={planning}
         batch={batch}
-        zoomConfigured={!!sessions.data?.zoomConfigured}
+        makers={makersOf(sessions.data)}
         onClose={() => setPlanning(false)}
         onDone={() => {
           setPlanning(false);
@@ -412,7 +413,7 @@ export default function AcademyBatchesPage() {
         open={!!editing}
         editing={editing}
         batches={all}
-        zoomConfigured={!!sessions.data?.zoomConfigured}
+        makers={makersOf(sessions.data)}
         onClose={() => setEditing(null)}
         onSaved={() => {
           setEditing(null);

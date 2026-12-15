@@ -5,7 +5,17 @@ import { Select } from '@/components/ui/Field';
 import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/Toast';
 import { getErrorMessage } from '@/lib/utils';
-import { COURSE_LABEL, createClass, updateClass, type AcademyClass, type Batch, type ClassInput } from '@/lib/academyApi';
+import {
+  COURSE_LABEL,
+  createClass,
+  defaultProvider,
+  providerOptions,
+  updateClass,
+  type AcademyClass,
+  type Batch,
+  type ClassInput,
+  type MeetingMakers,
+} from '@/lib/academyApi';
 
 /** A moment as IST date and time inputs, whatever time zone this computer is in. */
 const toIst = (iso: string) => {
@@ -13,13 +23,13 @@ const toIst = (iso: string) => {
   return { date: d.slice(0, 10), time: d.slice(11, 16) };
 };
 
-const blank = (batchId: string, zoom: boolean): ClassInput => ({
+const blank = (batchId: string, makers: MeetingMakers): ClassInput => ({
   title: '',
   batchId,
   date: '',
   time: '',
   durationMinutes: 120,
-  meetingProvider: zoom ? 'ZOOM' : 'LINK',
+  meetingProvider: defaultProvider(makers),
   joinUrl: '',
 });
 
@@ -29,18 +39,18 @@ export function ClassFormModal({
   onClose,
   editing,
   batches,
-  zoomConfigured,
+  makers,
   onSaved,
 }: {
   open: boolean;
   onClose: () => void;
   editing: AcademyClass | null;
   batches: Batch[];
-  zoomConfigured: boolean;
+  makers: MeetingMakers;
   onSaved: () => void;
 }) {
   const toast = useToast();
-  const [form, setForm] = useState<ClassInput>(blank('', false));
+  const [form, setForm] = useState<ClassInput>(blank('', { meet: false, zoom: false }));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   // One key per opened form, so a retry after a timeout can't schedule the class twice.
@@ -65,7 +75,7 @@ export function ClassFormModal({
             joinUrl: editing.meetingProvider === 'LINK' ? (editing.joinUrl ?? '') : '',
             recordingUrl: editing.recordingUrl ?? '',
           }
-        : blank(choices[0]?._id ?? '', zoomConfigured),
+        : blank(choices[0]?._id ?? '', makers),
     );
     // Only when the form opens: a background refresh must not wipe what is being typed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -137,25 +147,22 @@ export function ClassFormModal({
         </div>
         {locked && <p className="text-xs text-slate-400">Attendance is marked, so the batch and start time can't change.</p>}
 
-        {(zoomConfigured || form.meetingProvider === 'ZOOM') && (
+        {providerOptions(makers, form.meetingProvider).length > 1 && (
           <Select
-            label="Zoom meeting"
-            aria-label="Zoom meeting"
+            label="Meeting"
+            aria-label="Meeting"
             value={form.meetingProvider}
             onChange={(e) => set('meetingProvider', e.target.value as ClassInput['meetingProvider'])}
-            options={[
-              { value: 'ZOOM', label: 'Create it in Zoom for me' },
-              { value: 'LINK', label: 'Paste a Zoom link' },
-            ]}
+            options={providerOptions(makers, form.meetingProvider)}
           />
         )}
         {form.meetingProvider === 'LINK' && (
           <Input
-            label="Zoom link"
+            label="Meeting link"
             type="url"
             value={form.joinUrl ?? ''}
             onChange={(e) => set('joinUrl', e.target.value)}
-            placeholder="https://us05web.zoom.us/j/…"
+            placeholder="https://meet.google.com/abc-defg-hij"
             hint="The participant (join) link. You can add it later."
           />
         )}
