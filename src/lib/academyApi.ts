@@ -284,8 +284,8 @@ export interface ApplicationPage {
 export const PROGRAMME = {
   name: 'Esscentra Digital Builder Academy',
   courses: [
-    { title: 'Professional Website Builder', feePaise: 499_900 },
-    { title: 'Professional Application Builder', feePaise: 1_499_900 },
+    { title: 'Professional Website Builder', feePaise: 100 },
+    { title: 'Professional Application Builder', feePaise: 200 },
   ],
   facts: [
     { label: 'Duration', value: 'One month, 8 sessions of 2 hours' },
