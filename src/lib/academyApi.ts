@@ -252,6 +252,8 @@ export interface AcademyApplication {
     /** This person's own Razorpay payment link. */
     linkId?: string;
     linkUrl?: string;
+    /** When the link was last emailed to the applicant from here. */
+    linkEmailedAt?: string;
     paymentId?: string;
     invoiceNumber?: string;
     method?: string;
@@ -649,6 +651,12 @@ export const listPayments = (q: { status?: PaymentStatus | ''; search?: string; 
 /** The applicant's own Razorpay link: made if there isn't one yet, otherwise returned as it is. */
 export async function createPaymentLink(id: string): Promise<AcademyApplication> {
   const { data } = await api.post<ApiResponse<AcademyApplication>>(`/academy/applications/${id}/payment-link`);
+  return data.data;
+}
+
+/** Emails the applicant their payment link from Esscentra's address, making the link first if needed. */
+export async function emailPaymentLink(id: string): Promise<AcademyApplication> {
+  const { data } = await api.post<ApiResponse<AcademyApplication>>(`/academy/applications/${id}/payment-link/email`);
   return data.data;
 }
 

@@ -1,12 +1,25 @@
 import { useState } from 'react';
-import { Check, Copy, Link2, Mail, MessageCircle, RefreshCw } from 'lucide-react';
+import { Check, Copy, Link2, MessageCircle, RefreshCw, Send } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/Toast';
-import { COURSE_LABEL, checkPaymentLink, createPaymentLink, rupeesFromPaise, type AcademyApplication } from '@/lib/academyApi';
+import { COURSE_LABEL, checkPaymentLink, createPaymentLink, emailPaymentLink, rupeesFromPaise, type AcademyApplication } from '@/lib/academyApi';
+import { formatDateTime } from '@/lib/format';
 import { getErrorMessage } from '@/lib/utils';
 
 const shareClass =
   'inline-flex h-9 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.06] px-3 text-xs font-semibold text-white transition hover:bg-white/10';
+
+type Kind = 'create' | 'check' | 'email';
+const ACTIONS: Record<Kind, (id: string) => Promise<AcademyApplication>> = {
+  create: createPaymentLink,
+  check: checkPaymentLink,
+  email: emailPaymentLink,
+};
+const FAILED: Record<Kind, string> = {
+  create: 'Could not create the link',
+  check: 'Could not check the payment',
+  email: 'Could not email the link',
+};
 
 /** wa.me wants digits only, with the country code. */
 const whatsappNumber = (phone: string, country?: string) => {
@@ -17,11 +30,11 @@ const whatsappNumber = (phone: string, country?: string) => {
 
 /**
  * One applicant's own Razorpay link. It is made when they apply; nobody gets
- * it until a super admin, having spoken to them, shares it from here.
+ * it until a super admin, having spoken to them, emails or shares it from here.
  */
 export function PersonalPaymentLink({ app, onChange }: { app: AcademyApplication; onChange: (a: AcademyApplication) => void }) {
   const toast = useToast();
-  const [busy, setBusy] = useState<'create' | 'check' | null>(null);
+  const [busy, setBusy] = useState<Kind | null>(null);
   const [copied, setCopied] = useState(false);
 
   const url = app.payment?.linkUrl;
@@ -29,17 +42,18 @@ export function PersonalPaymentLink({ app, onChange }: { app: AcademyApplication
   const closed = app.status === 'NOT_SELECTED' || app.status === 'WITHDRAWN';
   const guidance = app.coursePreference.selectedCourse === 'guidance';
 
-  const run = async (kind: 'create' | 'check') => {
+  const run = async (kind: Kind) => {
     setBusy(kind);
     try {
-      const updated = await (kind === 'create' ? createPaymentLink : checkPaymentLink)(app._id);
+      const updated = await ACTIONS[kind](app._id);
       onChange(updated);
-      if (kind === 'create') toast.success('Payment link ready');
+      if (kind === 'email') toast.success('Payment link emailed', `Sent to ${email}`);
+      else if (kind === 'create') toast.success('Payment link ready');
       else if (updated.payment?.status === 'PAID') toast.success('Payment received');
       else if (!updated.payment?.linkUrl) toast.error('This link has expired or was cancelled', 'Create a new one to share.');
       else toast.success('Not paid yet');
     } catch (e) {
-      toast.error(kind === 'create' ? 'Could not create the link' : 'Could not check the payment', getErrorMessage(e));
+      toast.error(FAILED[kind], getErrorMessage(e));
     } finally {
       setBusy(null);
     }
@@ -69,9 +83,14 @@ export function PersonalPaymentLink({ app, onChange }: { app: AcademyApplication
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p>There is no payment link for this person yet.</p>
-            <Button size="sm" onClick={() => run('create')} loading={busy === 'create'}>
-              <Link2 /> Create payment link
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="ghost" size="sm" onClick={() => run('create')} loading={busy === 'create'} disabled={!!busy}>
+                <Link2 /> Create link
+              </Button>
+              <Button size="sm" onClick={() => run('email')} loading={busy === 'email'} disabled={!!busy}>
+                <Send /> Email link to {email}
+              </Button>
+            </div>
           </div>
         )}
       </div>
@@ -87,7 +106,10 @@ export function PersonalPaymentLink({ app, onChange }: { app: AcademyApplication
   return (
     <div className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-4">
       <p className="text-sm text-slate-300">
-        Payment link for {fullName} only. Share it once you've confirmed their place.
+        Payment link for {fullName} only. Send it once you've confirmed their place.
+      </p>
+      <p className="mt-1 text-xs text-slate-400">
+        {app.payment?.linkEmailedAt ? `Emailed to ${email} on ${formatDateTime(app.payment.linkEmailedAt)}.` : 'Not emailed yet.'}
       </p>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
         <code className="break-all font-mono text-sm text-white">{url}</code>
@@ -96,14 +118,11 @@ export function PersonalPaymentLink({ app, onChange }: { app: AcademyApplication
         </Button>
       </div>
       <div className="mt-4 flex flex-wrap gap-2">
+        <Button size="sm" onClick={() => run('email')} loading={busy === 'email'} disabled={!!busy}>
+          <Send /> {app.payment?.linkEmailedAt ? 'Email again' : 'Email link'}
+        </Button>
         <a className={shareClass} href={`https://wa.me/${whatsappNumber(phone, country)}?text=${encodeURIComponent(message)}`} target="_blank" rel="noopener noreferrer">
           <MessageCircle className="h-4 w-4" aria-hidden /> WhatsApp
-        </a>
-        <a
-          className={shareClass}
-          href={`mailto:${email}?subject=${encodeURIComponent(`Your ${program} payment link, Esscentra Academy`)}&body=${encodeURIComponent(message)}`}
-        >
-          <Mail className="h-4 w-4" aria-hidden /> Email
         </a>
         <Button variant="ghost" size="sm" onClick={() => run('check')} loading={busy === 'check'}>
           <RefreshCw /> Check payment
