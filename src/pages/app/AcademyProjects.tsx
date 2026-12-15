@@ -15,6 +15,15 @@ import { cn, getErrorMessage } from '@/lib/utils';
 import { formatDate, formatDateTime } from '@/lib/format';
 import { ACADEMY_PATH, listBatches, listProjects, reviewProject, type LearnerProject, type ProjectStatus } from '@/lib/academyApi';
 
+/** Only https links become links. The API accepts nothing else; this makes sure a bad one can never run script here. */
+const safeHref = (u?: string | null) => {
+  try {
+    return u && new URL(u).protocol === 'https:' ? u : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 const size = (b: number) => (b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`);
 
 function Review({ project, onClose, onSaved }: { project: LearnerProject; onClose: () => void; onSaved: () => void }) {
@@ -63,6 +72,9 @@ function Review({ project, onClose, onSaved }: { project: LearnerProject; onClos
 
 function ProjectCard({ p, onReview }: { p: LearnerProject; onReview: () => void }) {
   const reviewed = p.status === 'REVIEWED';
+  const live = safeHref(p.liveUrl);
+  const repo = safeHref(p.repoUrl);
+  const files = p.files.filter((f) => safeHref(f.url));
   return (
     <li className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -83,23 +95,23 @@ function ProjectCard({ p, onReview }: { p: LearnerProject; onReview: () => void 
         <StatusBadge tone={reviewed ? 'green' : 'amber'}>{reviewed ? 'Reviewed' : 'Waiting for review'}</StatusBadge>
       </div>
       <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-slate-300 [overflow-wrap:anywhere]">{p.description}</p>
-      {p.liveUrl || p.repoUrl ? (
+      {live || repo ? (
         <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm">
-          {p.liveUrl ? (
-            <a href={p.liveUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-medium text-brand-300 hover:text-brand-200">
+          {live ? (
+            <a href={live} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-medium text-brand-300 hover:text-brand-200">
               <ExternalLink className="h-4 w-4" aria-hidden /> Live site
             </a>
           ) : null}
-          {p.repoUrl ? (
-            <a href={p.repoUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-medium text-brand-300 hover:text-brand-200">
+          {repo ? (
+            <a href={repo} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-medium text-brand-300 hover:text-brand-200">
               <Github className="h-4 w-4" aria-hidden /> Code
             </a>
           ) : null}
         </div>
       ) : null}
-      {p.files.length ? (
+      {files.length ? (
         <ul className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-          {p.files.map((f) => (
+          {files.map((f) => (
             <li key={f.url}>
               <a href={f.url} target="_blank" rel="noopener noreferrer" className="block rounded-xl border border-white/10 p-1.5 transition hover:border-white/25">
                 {f.mimeType.startsWith('image/') ? (
