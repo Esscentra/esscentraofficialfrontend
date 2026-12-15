@@ -607,6 +607,9 @@ export const createBatch = async (body: { name: string; course: CourseId; capaci
 export const updateBatch = async (id: string, body: Partial<Pick<Batch, 'name' | 'capacity' | 'status' | 'meetingUrl'>>) =>
   (await api.patch<ApiResponse<Batch>>(`/academy/batches/${id}`, body)).data.data;
 /** A new Google Meet room for the batch; its sessions still to come get the new link. */
+/** Deletes a batch and its sessions; its learners wait for a batch again. */
+export const deleteBatch = async (id: string) =>
+  (await api.delete<ApiResponse<{ sessions: number; learners: number }>>(`/academy/batches/${id}`)).data.data;
 export const newBatchMeetLink = async (id: string) =>
   (await api.post<ApiResponse<Batch>>(`/academy/batches/${id}/meet-link`)).data.data;
 

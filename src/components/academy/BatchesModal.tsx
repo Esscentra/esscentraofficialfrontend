@@ -16,11 +16,14 @@ export function BatchesModal({
   onClose,
   batches,
   onChanged,
+  onCreated,
 }: {
   open: boolean;
   onClose: () => void;
   batches: Batch[];
   onChanged: () => void;
+  /** Called with a batch just made, so the page can go straight on to planning its sessions. */
+  onCreated?: (batch: Batch) => void;
 }) {
   const toast = useToast();
   const [editing, setEditing] = useState<Batch | null>(null);
@@ -54,7 +57,14 @@ export function BatchesModal({
     const name = form.name.trim();
     const ok = editing
       ? await run('form', () => updateBatch(editing._id, { name, capacity }), 'Batch updated')
-      : await run('form', () => createBatch({ name, course: form.course, capacity }), 'Batch created');
+      : await run(
+          'form',
+          async () => {
+            const made = await createBatch({ name, course: form.course, capacity });
+            onCreated?.(made);
+          },
+          'Batch created',
+        );
     if (ok) reset();
   };
 

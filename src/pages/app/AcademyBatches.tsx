@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRightLeft, CalendarPlus, Copy, Hourglass, Link2, Pencil, Plus, RefreshCw, UserMinus, UserPlus, Users, Video } from 'lucide-react';
+import { ArrowRightLeft, CalendarPlus, Copy, Trash2, Hourglass, Link2, Pencil, Plus, RefreshCw, UserMinus, UserPlus, Users, Video } from 'lucide-react';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Select } from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
+import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { LoadingCard } from '@/components/ui/LoadingCard';
@@ -17,6 +18,7 @@ import { useInvestorData as useData } from './investor/useInvestorData';
 import { cn, getErrorMessage } from '@/lib/utils';
 import {
   ACADEMY_PATH,
+  deleteBatch,
   COURSE_LABEL,
   listApplications,
   listBatches,
@@ -256,6 +258,10 @@ export default function AcademyBatchesPage() {
   const [batchesOpen, setBatchesOpen] = useState(false);
   const [planning, setPlanning] = useState(false);
   const [editing, setEditing] = useState<AcademyClass | null>(null);
+  // A batch just made, until the list reloads with it.
+  const [created, setCreated] = useState<Batch | null>(null);
+  const [deleting, setDeleting] = useState<Batch | null>(null);
+  const [removing, setRemoving] = useState(false);
 
   useEffect(() => {
     setPicked(new Set());
@@ -380,6 +386,9 @@ export default function AcademyBatchesPage() {
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" variant="secondary" onClick={() => setBatchesOpen(true)}>
                     <Pencil /> Edit batch
+                  </Button>
+                  <Button size="sm" variant="ghost" className="!text-rose-300 hover:!text-rose-200" onClick={() => setDeleting(batch)}>
+                    <Trash2 /> Delete
                   </Button>
                   {batch.status === 'ACTIVE' && (
                     <Button size="sm" onClick={() => setPlanning(true)}>
@@ -506,10 +515,61 @@ export default function AcademyBatchesPage() {
         </>
       )}
 
-      <BatchesModal open={batchesOpen} onClose={() => setBatchesOpen(false)} batches={all} onChanged={reloadAll} />
+      <BatchesModal
+        open={batchesOpen}
+        onClose={() => setBatchesOpen(false)}
+        batches={all}
+        onChanged={reloadAll}
+        onCreated={(b) => {
+          // Straight on to its dates and times.
+          setBatchesOpen(false);
+          setCreated(b);
+          setSelected(b._id);
+          setPlanning(true);
+        }}
+      />
+      <Modal open={!!deleting} onClose={() => !removing && setDeleting(null)} title={`Delete ${deleting?.name ?? 'batch'}?`}>
+        <div className="space-y-4 text-sm leading-relaxed text-slate-300">
+          <p>This can't be undone.</p>
+          <ul className="list-disc space-y-1 pl-5">
+            <li>All its sessions are deleted and disappear from learners' profiles.</li>
+            <li>
+              Its {deleting?.learners ?? 0} {deleting?.learners === 1 ? 'learner goes' : 'learners go'} back to "Waiting for a batch". Their payment and
+              enrolment stay.
+            </li>
+            <li>A batch whose classes already have attendance can't be deleted; mark it completed instead.</li>
+          </ul>
+          <div className="flex justify-end gap-3 pt-1">
+            <Button variant="secondary" onClick={() => setDeleting(null)} disabled={removing}>
+              Keep it
+            </Button>
+            <Button
+              variant="danger"
+              loading={removing}
+              onClick={async () => {
+                if (!deleting) return;
+                setRemoving(true);
+                try {
+                  const r = await deleteBatch(deleting._id);
+                  toast.success(`${deleting.name} deleted`, `${r.sessions} sessions removed; ${r.learners} learners are waiting for a batch again.`);
+                  setDeleting(null);
+                  setSelected(WAITING);
+                  reloadAll();
+                } catch (e) {
+                  toast.error('Could not delete the batch', getErrorMessage(e));
+                } finally {
+                  setRemoving(false);
+                }
+              }}
+            >
+              <Trash2 /> Delete batch
+            </Button>
+          </div>
+        </div>
+      </Modal>
       <PlanSessionsModal
         open={planning}
-        batch={batch}
+        batch={batch ?? (created?._id === selected ? created : null)}
         makers={makersOf(sessions.data)}
         onClose={() => setPlanning(false)}
         onDone={() => {
