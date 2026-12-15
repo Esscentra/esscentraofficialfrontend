@@ -657,3 +657,33 @@ export async function checkPaymentLink(id: string): Promise<AcademyApplication> 
   const { data } = await api.post<ApiResponse<AcademyApplication>>(`/academy/applications/${id}/payment-link/check`);
   return data.data;
 }
+
+/* ------------------------------- projects ------------------------------- */
+
+export type ProjectStatus = 'SUBMITTED' | 'REVIEWED';
+export interface LearnerProject {
+  _id: string;
+  title: string;
+  description: string;
+  liveUrl?: string;
+  repoUrl?: string;
+  files: { url: string; name: string; mimeType: string; size: number }[];
+  status: ProjectStatus;
+  feedback?: string;
+  reviewedAt?: string;
+  createdAt: string;
+  learner: { id: string; reference: string; name: string; email: string | null; course: string } | null;
+  batch: string | null;
+}
+export interface ProjectPage {
+  items: LearnerProject[];
+  total: number;
+  page: number;
+  pages: number;
+  /** Waiting for review, across every learner. */
+  waiting: number;
+}
+export const listProjects = (q: { status?: ProjectStatus | ''; batchId?: string; page?: number; limit?: number }) =>
+  get<ProjectPage>('/projects', q);
+export const reviewProject = async (id: string, feedback: string) =>
+  (await api.patch<ApiResponse<LearnerProject>>(`/academy/projects/${id}/review`, { feedback })).data.data;

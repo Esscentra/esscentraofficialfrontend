@@ -37,6 +37,7 @@ const AcademyClassesPage = lazy(() => import('./pages/app/AcademyClasses'));
 const AcademyBatchesPage = lazy(() => import('./pages/app/AcademyBatches'));
 const AcademyAttendancePage = lazy(() => import('./pages/app/AcademyAttendance'));
 const AcademyPaymentsPage = lazy(() => import('./pages/app/AcademyPayments'));
+const AcademyProjectsPage = lazy(() => import('./pages/app/AcademyProjects'));
 const BlogPage = lazy(() => import('./pages/app/Blog'));
 const BlogEditorPage = lazy(() => import('./pages/app/BlogEditor'));
 const NewsletterPage = lazy(() => import('./pages/app/Newsletter'));
@@ -179,6 +180,7 @@ export default function App() {
         <Route path="ecosystem/e-academy/classes" element={<SuperAdminRoute><AcademyClassesPage /></SuperAdminRoute>} />
         <Route path="ecosystem/e-academy/attendance" element={<SuperAdminRoute><AcademyAttendancePage /></SuperAdminRoute>} />
         <Route path="ecosystem/e-academy/payments" element={<SuperAdminRoute><AcademyPaymentsPage /></SuperAdminRoute>} />
+        <Route path="ecosystem/e-academy/projects" element={<SuperAdminRoute><AcademyProjectsPage /></SuperAdminRoute>} />
         <Route path="ecosystem/e-academy/:id" element={<SuperAdminRoute><AcademyApplicationDetailPage /></SuperAdminRoute>} />
         {/* One sub-product: its ledger, agreement and live data. */}
         <Route path="ecosystem/:slug" element={<EcosystemRoute><PlatformDashboardPage /></EcosystemRoute>} />
