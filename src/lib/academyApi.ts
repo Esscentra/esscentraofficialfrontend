@@ -192,7 +192,7 @@ export interface AcademyApplication {
     preferredLanguages: string[];
     preferredLanguageOther?: string;
   };
-  /** This and the next few blocks come from the application form. People who paid from a link don't have them. */
+  /** This and the availability and readiness blocks are on older applications only: today's form doesn't ask. */
   technicalBackground?: {
     computerProficiency: string;
     programmingExperience: string;
@@ -237,7 +237,9 @@ export interface AcademyApplication {
     enrollmentReadiness?: string;
   };
   consent: Record<string, boolean | string | undefined> & {
-    optionalMarketingConsent: boolean;
+    /** The one checkbox of today's form. Older applications have the seven acknowledgements instead. */
+    termsAcceptance?: boolean;
+    optionalMarketingConsent?: boolean;
     consentVersion: string;
     consentedAt: string;
   };

@@ -243,9 +243,12 @@ export default function AcademyApplicationDetailPage() {
   const hasGoals = !!(o.motivation || o.projectIdea || o.businessIdea || o.technicalChallenges || o.expectedOutcome || o.primaryObjectives?.length);
   const pay = app.payment;
   const payStatus = pay?.status ?? 'NOT_REQUIRED';
-  const av = app.availability;
-  const f = app.financialReadiness;
+  // Asked by older forms only: today's form has no background, availability or readiness questions.
+  const hasBackground = !!t?.programmingExperience;
+  const av = app.availability?.preferredStartPeriod ? app.availability : undefined;
+  const f = app.financialReadiness?.claudeSubscriptionReadiness || app.financialReadiness?.courseFeeReadiness ? app.financialReadiness : undefined;
   const c = app.consent;
+  const oneAcceptance = c.termsAcceptance !== undefined;
   const at = app.attribution;
   const history = [...(app.statusHistory ?? [])].reverse();
   const notesDirty = notes !== (app.internalNotes ?? '');
@@ -352,7 +355,7 @@ export default function AcademyApplicationDetailPage() {
           </Section>
           )}
 
-          {t && !fromLink && (
+          {t && hasBackground && !fromLink && (
           <Section title="Technical background">
             <Field label="Computer proficiency">{labelOf('level3', t.computerProficiency)}</Field>
             <Field label="Programming experience">{labelOf('programming', t.programmingExperience)}</Field>
@@ -407,6 +410,15 @@ export default function AcademyApplicationDetailPage() {
             <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-slate-400">Consent</h2>
             {fromLink ? (
               <p className="text-sm text-slate-300">Paid from a payment link, which says that paying accepts the terms and refund policy.</p>
+            ) : oneAcceptance ? (
+              <p className="flex items-center gap-2 text-sm text-white">
+                {c.termsAcceptance ? (
+                  <Check className="h-4 w-4 shrink-0 text-emerald-400" aria-label="Accepted" />
+                ) : (
+                  <X className="h-4 w-4 shrink-0 text-red-400" aria-label="Not accepted" />
+                )}
+                Accepted the program terms, refund policy and data processing
+              </p>
             ) : (
             <ul className="space-y-2">
               {Object.entries(ACKNOWLEDGEMENT_LABELS).map(([key, label]) => (
