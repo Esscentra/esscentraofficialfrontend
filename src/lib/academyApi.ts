@@ -286,8 +286,8 @@ export interface ApplicationPage {
 export const PROGRAMME = {
   name: 'Esscentra Digital Builder Academy',
   courses: [
-    { title: 'Professional Website Builder', feePaise: 100 },
-    { title: 'Professional Application Builder', feePaise: 200 },
+    { title: 'Professional Website Builder', feePaise: 499_900 },
+    { title: 'Professional Application Builder', feePaise: 1_499_900 },
   ],
   facts: [
     { label: 'Duration', value: 'One month, 8 sessions of 2 hours' },
@@ -494,14 +494,19 @@ export interface ClassLearner {
   deleted: boolean;
   inBatch: boolean;
   status: AttendanceStatus | null;
-  /** How it was recorded: pressing Join, the class ending without them, or by hand. */
-  source?: 'JOIN' | 'AUTO' | 'ADMIN';
+  /** How it was recorded: from the Google Meet call (MEET), by hand (ADMIN), or the older JOIN and AUTO. */
+  source?: 'JOIN' | 'AUTO' | 'ADMIN' | 'MEET';
+  /** First time in the Google Meet call. */
   joinedAt?: string;
+  /** Minutes in the Google Meet call during the class. */
+  minutes?: number;
 }
 
 export interface AcademyClassDetail extends AcademyClass {
   canMark: boolean;
   learners: ClassLearner[];
+  /** People in the Meet call who weren't matched to a learner: the teacher, guests, or a learner under another name. */
+  meetReport?: { checkedAt: string; unmatched: { name: string; minutes: number }[] };
 }
 
 export type ClassTab = 'upcoming' | 'past' | 'cancelled';

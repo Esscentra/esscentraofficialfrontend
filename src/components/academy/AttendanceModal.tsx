@@ -16,8 +16,13 @@ import {
 } from '@/lib/academyApi';
 
 /** Where a saved mark came from. */
-const sourceOf = (l: ClassLearner) =>
-  l.joinedAt ? `Joined ${formatDateTime(l.joinedAt)}` : l.source === 'AUTO' ? "Didn't join from their profile" : '';
+const sourceOf = (l: ClassLearner) => {
+  if (l.source === 'MEET') {
+    return l.joinedAt ? `${l.minutes ?? 0} min in the Meet call, from ${formatDateTime(l.joinedAt)}` : 'Not found in the Meet call';
+  }
+  if (l.source === 'ADMIN') return 'Marked by hand';
+  return l.joinedAt ? `Joined ${formatDateTime(l.joinedAt)}` : l.source === 'AUTO' ? "Didn't join from their profile" : '';
+};
 
 type Marks = Record<string, AttendanceStatus | null>;
 
@@ -167,9 +172,25 @@ export function AttendanceModal({
             </ul>
           )}
 
+          {!!cls.meetReport?.unmatched.length && (
+            <div className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Also in the Meet call</p>
+              <p className="mt-1 text-xs text-slate-500">
+                Not matched to a learner: the teacher, guests, or a learner who joined under another name or Google account. Mark them by hand if needed.
+              </p>
+              <ul className="mt-2 flex flex-wrap gap-2">
+                {cls.meetReport.unmatched.map((u, i) => (
+                  <li key={`${u.name}-${i}`} className="rounded-lg bg-white/[0.05] px-2.5 py-1 text-xs text-slate-300">
+                    {u.name} · {u.minutes} min
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
             <p className="max-w-sm text-xs text-slate-500">
-              Recorded when a learner joins from their profile, or marked absent after the class. Change it here if needed. Late counts as attended.
+              Taken from the Google Meet call after the class: an hour inside counts as present, and clicking Join alone doesn't. Change it here if needed. Late counts as attended.
             </p>
             <div className="flex gap-3">
               <Button variant="secondary" onClick={onClose} disabled={busy}>
