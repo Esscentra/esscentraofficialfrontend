@@ -74,6 +74,18 @@ export const COURSE_LABEL: Record<CoursePreference, string> = {
   guidance: 'Needs guidance',
 };
 
+/** Classes run on Saturday and Sunday only; each learner joins one slot for both days. */
+export const CLASS_SLOTS = ['morning', 'evening'] as const;
+export type ClassSlot = (typeof CLASS_SLOTS)[number];
+export const CLASS_SLOT_LABEL: Record<ClassSlot, string> = {
+  morning: 'Morning (6–8 AM)',
+  evening: 'Evening (4–6 PM)',
+};
+export const CLASS_SLOT_DETAIL: Record<ClassSlot, string> = {
+  morning: 'Morning: Saturday and Sunday, 6–8 AM IST',
+  evening: 'Evening: Saturday and Sunday, 4–6 PM IST',
+};
+
 /** value → label for every closed option the form offers. */
 export const OPTION_LABELS: Record<string, Record<string, string>> = {
   ageGroup: { under_18: 'Under 18', '18_24': '18–24', '25_34': '25–34', '35_44': '35–44', '45_plus': '45 and above', prefer_not: 'Prefer not to say' },
@@ -156,6 +168,7 @@ export interface ApplicationSummary {
   phone: string;
   city: string;
   course: CoursePreference;
+  classSlot?: ClassSlot;
   feeReadiness?: string;
   startPeriod?: string;
   payment: PaymentStatus;
@@ -206,7 +219,7 @@ export interface AcademyApplication {
     internetAvailability: string;
     githubAccount: string;
   };
-  coursePreference: { selectedCourse: CoursePreference; pricingVersion: string };
+  coursePreference: { selectedCourse: CoursePreference; pricingVersion: string; classSlot?: ClassSlot };
   pricingSnapshot: { courseFeePaise?: number; claudeProMonthlyPaise: number; pricingVersion: string; currency: 'INR' };
   /** v1 only. */
   learningObjectives?: {
@@ -293,7 +306,7 @@ export const PROGRAMME = {
   ],
   facts: [
     { label: 'Duration', value: 'One month, 8 sessions of 2 hours' },
-    { label: 'Days', value: 'Saturday and Monday (IST)' },
+    { label: 'Days', value: 'Saturday and Sunday: 6–8 AM or 4–6 PM (IST)' },
     { label: 'Batches', value: '2 active, up to 10 people each' },
     { label: 'Support', value: 'One year' },
     { label: 'Claude Pro', value: '₹2,399 / month, paid by the participant' },
@@ -321,7 +334,7 @@ interface RawSummary {
   createdAt: string;
   assignedTo?: Assignee | null;
   personalInformation?: { fullName?: string; email?: string; phone?: string; city?: string };
-  coursePreference?: { selectedCourse?: CoursePreference };
+  coursePreference?: { selectedCourse?: CoursePreference; classSlot?: ClassSlot };
   financialReadiness?: { courseFeeReadiness?: string };
   availability?: { preferredStartPeriod?: string };
   payment?: { status?: PaymentStatus; amountPaise?: number; paidAt?: string };
@@ -341,6 +354,7 @@ const mapSummary = (r: RawSummary): ApplicationSummary => ({
   phone: r.personalInformation?.phone ?? '',
   city: r.personalInformation?.city ?? '',
   course: r.coursePreference?.selectedCourse ?? 'guidance',
+  classSlot: r.coursePreference?.classSlot,
   feeReadiness: r.financialReadiness?.courseFeeReadiness,
   startPeriod: r.availability?.preferredStartPeriod,
   payment: r.payment?.status ?? 'NOT_REQUIRED',
@@ -353,6 +367,7 @@ const mapSummary = (r: RawSummary): ApplicationSummary => ({
 export interface ApplicationQuery {
   status?: ApplicationStatus | '';
   course?: CoursePreference | '';
+  slot?: ClassSlot | '';
   payment?: PaymentStatus | '';
   search?: string;
   /** 'none': enrolled learners waiting for a batch; an id: the learners in that batch. */
@@ -391,6 +406,7 @@ export interface ApplicationUpdate {
   assignedTo?: string;
   /** A batch id, or '' to take the learner out of their batch. */
   batchId?: string;
+  classSlot?: ClassSlot;
 }
 
 /** PATCH /academy/applications/:id (super admin). */

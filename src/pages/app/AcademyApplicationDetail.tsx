@@ -20,6 +20,9 @@ import {
   APPLICATION_STATUSES,
   ATTENDANCE_LABEL,
   ATTENDANCE_TONE,
+  CLASS_SLOTS,
+  CLASS_SLOT_DETAIL,
+  CLASS_SLOT_LABEL,
   COURSE_LABEL,
   PAYMENT_LABEL,
   PAYMENT_TONE,
@@ -37,6 +40,7 @@ import {
   type AcademyApplication,
   type ApplicationStatus,
   type Batch,
+  type ClassSlot,
   type LearnerRecord,
 } from '@/lib/academyApi';
 
@@ -157,7 +161,8 @@ export default function AcademyApplicationDetailPage() {
   const [note, setNote] = useState('');
   const [notes, setNotes] = useState('');
   const [owner, setOwner] = useState('');
-  const [saving, setSaving] = useState<'status' | 'notes' | 'owner' | 'batch' | null>(null);
+  const [saving, setSaving] = useState<'status' | 'notes' | 'owner' | 'batch' | 'slot' | null>(null);
+  const [slot, setSlot] = useState<ClassSlot | ''>('');
   const [batches, setBatches] = useState<Batch[]>([]);
   const [batch, setBatch] = useState('');
   const [deleting, setDeleting] = useState(false);
@@ -168,6 +173,7 @@ export default function AcademyApplicationDetailPage() {
     setNotes(a.internalNotes ?? '');
     setOwner(a.assignedTo?._id ?? '');
     setBatch(a.batchId?._id ?? '');
+    setSlot(a.coursePreference.classSlot ?? '');
   };
 
   useEffect(() => {
@@ -199,7 +205,7 @@ export default function AcademyApplicationDetailPage() {
     };
   }, [id, toast]);
 
-  const save = async (kind: 'status' | 'notes' | 'owner' | 'batch') => {
+  const save = async (kind: 'status' | 'notes' | 'owner' | 'batch' | 'slot') => {
     if (!app) return;
     setSaving(kind);
     try {
@@ -210,11 +216,15 @@ export default function AcademyApplicationDetailPage() {
             ? { internalNotes: notes }
             : kind === 'batch'
               ? { batchId: batch }
-              : { assignedTo: owner };
+              : kind === 'slot'
+                ? { classSlot: slot || undefined }
+                : { assignedTo: owner };
       const updated = await updateApplication(app._id, patch);
       sync(updated);
       if (kind === 'status') setNote('');
-      toast.success(kind === 'status' ? 'Status updated' : kind === 'notes' ? 'Notes saved' : kind === 'batch' ? 'Batch updated' : 'Owner updated');
+      toast.success(
+        kind === 'status' ? 'Status updated' : kind === 'notes' ? 'Notes saved' : kind === 'batch' ? 'Batch updated' : kind === 'slot' ? 'Class slot updated' : 'Owner updated',
+      );
     } catch (e) {
       toast.error('Could not save', getErrorMessage(e));
     } finally {
@@ -311,6 +321,7 @@ export default function AcademyApplicationDetailPage() {
         <div className="space-y-6">
           <Section title="Program">
             <Field label="Program">{COURSE_LABEL[app.coursePreference.selectedCourse] ?? app.coursePreference.selectedCourse}</Field>
+            <Field label="Class slot">{app.coursePreference.classSlot ? CLASS_SLOT_DETAIL[app.coursePreference.classSlot] : 'Not chosen yet'}</Field>
             <Field label="Training fee at the time of applying">
               {app.pricingSnapshot?.courseFeePaise != null ? rupeesFromPaise(app.pricingSnapshot.courseFeePaise) : 'To be discussed'}
             </Field>
@@ -479,6 +490,29 @@ export default function AcademyApplicationDetailPage() {
               onClick={() => save('status')}
             >
               Update status
+            </Button>
+          </section>
+
+          <section className="glass-card space-y-4 p-5">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400">Class slot</h2>
+            <Select
+              label="Saturday and Sunday"
+              aria-label="Class slot"
+              value={slot}
+              onChange={(e) => setSlot(e.target.value as ClassSlot | '')}
+              options={[
+                ...(app.coursePreference.classSlot ? [] : [{ value: '', label: 'Not chosen yet' }]),
+                ...CLASS_SLOTS.map((s) => ({ value: s, label: CLASS_SLOT_LABEL[s] })),
+              ]}
+            />
+            <Button
+              variant="secondary"
+              className="w-full"
+              loading={saving === 'slot'}
+              disabled={!slot || slot === (app.coursePreference.classSlot ?? '') || saving !== null}
+              onClick={() => save('slot')}
+            >
+              Save slot
             </Button>
           </section>
 
