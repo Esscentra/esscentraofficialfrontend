@@ -18,6 +18,7 @@ import { formatDate } from '@/lib/format';
 import {
   ACADEMY_PATH,
   APPLICATION_STATUSES,
+  CLASS_DAYS,
   CLASS_SLOTS,
   CLASS_SLOT_LABEL,
   COURSE_LABEL,
@@ -113,7 +114,8 @@ export default function AcademyApplicationsPage() {
   const [status, setStatus] = useState<ApplicationStatus | ''>('');
   const [course, setCourse] = useState<CoursePreference | ''>('');
   const [payment, setPayment] = useState<PaymentStatus | ''>('');
-  const [slot, setSlot] = useState<ClassSlot | ''>('');
+  const [saturday, setSaturday] = useState<ClassSlot | ''>('');
+  const [sunday, setSunday] = useState<ClassSlot | ''>('');
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
@@ -121,7 +123,7 @@ export default function AcademyApplicationsPage() {
 
   const load = useCallback(() => {
     setLoading(true);
-    listApplications({ status, course, slot, payment, search: query, page, limit: PAGE_SIZE })
+    listApplications({ status, course, saturday, sunday, payment, search: query, page, limit: PAGE_SIZE })
       .then((res) => {
         setItems(res.items);
         setTotal(res.total);
@@ -130,7 +132,7 @@ export default function AcademyApplicationsPage() {
       })
       .catch((e) => toast.error('Could not load applications', getErrorMessage(e)))
       .finally(() => setLoading(false));
-  }, [status, course, slot, payment, query, page, toast]);
+  }, [status, course, saturday, sunday, payment, query, page, toast]);
 
   useEffect(load, [load]);
 
@@ -146,7 +148,7 @@ export default function AcademyApplicationsPage() {
   const allCount = Object.values(counts).reduce((s, n) => s + (n ?? 0), 0);
   const newCount = counts.NEW ?? 0;
   const activeCount = (counts.UNDER_REVIEW ?? 0) + (counts.CONTACTED ?? 0) + (counts.SHORTLISTED ?? 0) + (counts.WAITLISTED ?? 0);
-  const filtered = !!(query || status || course || slot || payment);
+  const filtered = !!(query || status || course || saturday || sunday || payment);
 
   const columns: Column<ApplicationSummary>[] = [
     {
@@ -174,9 +176,23 @@ export default function AcademyApplicationsPage() {
     { key: 'course', header: 'Program', render: (a) => COURSE_LABEL[a.course] ?? a.course },
     {
       key: 'slot',
-      header: 'Slot',
+      header: 'Class times',
       className: 'whitespace-nowrap',
-      render: (a) => (a.classSlot ? CLASS_SLOT_LABEL[a.classSlot] : <span className="text-slate-500">—</span>),
+      render: (a) =>
+        a.saturdaySlot || a.sundaySlot ? (
+          <span className="flex flex-col text-xs leading-5">
+            {CLASS_DAYS.map((d) => {
+              const s = a[d.field];
+              return (
+                <span key={d.key}>
+                  <span className="text-slate-400">{d.short}</span> {s ? CLASS_SLOT_LABEL[s] : '—'}
+                </span>
+              );
+            })}
+          </span>
+        ) : (
+          <span className="text-slate-500">—</span>
+        ),
     },
     { key: 'city', header: 'City', render: (a) => a.city || '—' },
     {
@@ -280,18 +296,22 @@ export default function AcademyApplicationsPage() {
           ))}
         </div>
         <div className="flex w-full flex-wrap items-end gap-3 sm:w-auto">
-        <div className="w-full sm:w-44">
-          <Select
-            label=""
-            aria-label="Filter by class slot"
-            value={slot}
-            onChange={(e) => {
-              setSlot(e.target.value as ClassSlot | '');
-              setPage(1);
-            }}
-            options={[{ value: '', label: 'All slots' }, ...CLASS_SLOTS.map((s) => ({ value: s, label: CLASS_SLOT_LABEL[s] }))]}
-          />
-        </div>
+        {CLASS_DAYS.map((d) => (
+          <div key={d.key} className="w-full sm:w-44">
+            <Select
+              label=""
+              aria-label={`Filter by ${d.label} class time`}
+              value={d.key === 'saturday' ? saturday : sunday}
+              onChange={(e) => {
+                const v = e.target.value as ClassSlot | '';
+                if (d.key === 'saturday') setSaturday(v);
+                else setSunday(v);
+                setPage(1);
+              }}
+              options={[{ value: '', label: `${d.label}: any time` }, ...CLASS_SLOTS.map((s) => ({ value: s, label: `${d.short}: ${CLASS_SLOT_LABEL[s]}` }))]}
+            />
+          </div>
+        ))}
         <div className="w-full sm:w-48">
           <Select
             label=""

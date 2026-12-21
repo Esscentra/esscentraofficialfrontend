@@ -20,8 +20,8 @@ import {
   APPLICATION_STATUSES,
   ATTENDANCE_LABEL,
   ATTENDANCE_TONE,
+  CLASS_DAYS,
   CLASS_SLOTS,
-  CLASS_SLOT_DETAIL,
   CLASS_SLOT_LABEL,
   COURSE_LABEL,
   PAYMENT_LABEL,
@@ -40,6 +40,7 @@ import {
   type AcademyApplication,
   type ApplicationStatus,
   type Batch,
+  slotOn,
   type ClassSlot,
   type LearnerRecord,
 } from '@/lib/academyApi';
@@ -162,7 +163,7 @@ export default function AcademyApplicationDetailPage() {
   const [notes, setNotes] = useState('');
   const [owner, setOwner] = useState('');
   const [saving, setSaving] = useState<'status' | 'notes' | 'owner' | 'batch' | 'slot' | null>(null);
-  const [slot, setSlot] = useState<ClassSlot | ''>('');
+  const [slots, setSlots] = useState<{ saturday: ClassSlot | ''; sunday: ClassSlot | '' }>({ saturday: '', sunday: '' });
   const [batches, setBatches] = useState<Batch[]>([]);
   const [batch, setBatch] = useState('');
   const [deleting, setDeleting] = useState(false);
@@ -173,7 +174,7 @@ export default function AcademyApplicationDetailPage() {
     setNotes(a.internalNotes ?? '');
     setOwner(a.assignedTo?._id ?? '');
     setBatch(a.batchId?._id ?? '');
-    setSlot(a.coursePreference.classSlot ?? '');
+    setSlots({ saturday: slotOn(a.coursePreference, 'saturday') ?? '', sunday: slotOn(a.coursePreference, 'sunday') ?? '' });
   };
 
   useEffect(() => {
@@ -217,13 +218,16 @@ export default function AcademyApplicationDetailPage() {
             : kind === 'batch'
               ? { batchId: batch }
               : kind === 'slot'
-                ? { classSlot: slot || undefined }
+                ? {
+                    ...(slots.saturday && slots.saturday !== slotOn(app.coursePreference, 'saturday') ? { saturdaySlot: slots.saturday } : {}),
+                    ...(slots.sunday && slots.sunday !== slotOn(app.coursePreference, 'sunday') ? { sundaySlot: slots.sunday } : {}),
+                  }
                 : { assignedTo: owner };
       const updated = await updateApplication(app._id, patch);
       sync(updated);
       if (kind === 'status') setNote('');
       toast.success(
-        kind === 'status' ? 'Status updated' : kind === 'notes' ? 'Notes saved' : kind === 'batch' ? 'Batch updated' : kind === 'slot' ? 'Class slot updated' : 'Owner updated',
+        kind === 'status' ? 'Status updated' : kind === 'notes' ? 'Notes saved' : kind === 'batch' ? 'Batch updated' : kind === 'slot' ? 'Class times updated' : 'Owner updated',
       );
     } catch (e) {
       toast.error('Could not save', getErrorMessage(e));
@@ -321,7 +325,14 @@ export default function AcademyApplicationDetailPage() {
         <div className="space-y-6">
           <Section title="Program">
             <Field label="Program">{COURSE_LABEL[app.coursePreference.selectedCourse] ?? app.coursePreference.selectedCourse}</Field>
-            <Field label="Class slot">{app.coursePreference.classSlot ? CLASS_SLOT_DETAIL[app.coursePreference.classSlot] : 'Not chosen yet'}</Field>
+            {CLASS_DAYS.map((d) => {
+              const s = slotOn(app.coursePreference, d.key);
+              return (
+                <Field key={d.key} label={`${d.label} class`}>
+                  {s ? `${CLASS_SLOT_LABEL[s]} IST` : 'Not chosen yet'}
+                </Field>
+              );
+            })}
             <Field label="Training fee at the time of applying">
               {app.pricingSnapshot?.courseFeePaise != null ? rupeesFromPaise(app.pricingSnapshot.courseFeePaise) : 'To be discussed'}
             </Field>
@@ -494,25 +505,31 @@ export default function AcademyApplicationDetailPage() {
           </section>
 
           <section className="glass-card space-y-4 p-5">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400">Class slot</h2>
-            <Select
-              label="Saturday and Sunday"
-              aria-label="Class slot"
-              value={slot}
-              onChange={(e) => setSlot(e.target.value as ClassSlot | '')}
-              options={[
-                ...(app.coursePreference.classSlot ? [] : [{ value: '', label: 'Not chosen yet' }]),
-                ...CLASS_SLOTS.map((s) => ({ value: s, label: CLASS_SLOT_LABEL[s] })),
-              ]}
-            />
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400">Class times</h2>
+            {CLASS_DAYS.map((d) => (
+              <Select
+                key={d.key}
+                label={d.label}
+                aria-label={`${d.label} class time`}
+                value={slots[d.key]}
+                onChange={(e) => setSlots((v) => ({ ...v, [d.key]: e.target.value as ClassSlot | '' }))}
+                options={[
+                  ...(slotOn(app.coursePreference, d.key) ? [] : [{ value: '', label: 'Not chosen yet' }]),
+                  ...CLASS_SLOTS.map((s) => ({ value: s, label: CLASS_SLOT_LABEL[s] })),
+                ]}
+              />
+            ))}
             <Button
               variant="secondary"
               className="w-full"
               loading={saving === 'slot'}
-              disabled={!slot || slot === (app.coursePreference.classSlot ?? '') || saving !== null}
+              disabled={
+                saving !== null ||
+                !CLASS_DAYS.some((d) => slots[d.key] && slots[d.key] !== slotOn(app.coursePreference, d.key))
+              }
               onClick={() => save('slot')}
             >
-              Save slot
+              Save class times
             </Button>
           </section>
 
