@@ -83,6 +83,43 @@ function CancelClassModal({ cls, onClose, onDone }: { cls: AcademyClass | null; 
   );
 }
 
+const httpsOnly = (url?: string) => (url && /^https:\/\/[^\s]+$/i.test(url) ? url : undefined);
+
+/** Where a past class's recording stands. Says nothing for a class held outside our Meet rooms. */
+function RecordingStatus({ c }: { c: AcademyClass }) {
+  const added = httpsOnly(c.recordingUrl);
+  const found = httpsOnly(c.recordingFound);
+  const link = 'font-semibold text-brand-300 hover:text-brand-200';
+  if (added)
+    return (
+      <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-300">
+        <StatusBadge tone="green">Recording added</StatusBadge>
+        <a href={added} target="_blank" rel="noreferrer" className={link}>
+          Watch
+        </a>
+        {(c.recordingParts ?? 1) > 1 && <span>Google made {c.recordingParts} recordings. Learners see the longest one.</span>}
+      </p>
+    );
+  if (c.recordingState === 'NOT_SHARED')
+    return (
+      <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-300">
+        <StatusBadge tone="amber">Recording not shared</StatusBadge>
+        <span>
+          Learners can&apos;t open it yet.{' '}
+          {found && (
+            <a href={found} target="_blank" rel="noreferrer" className={link}>
+              Open it in Drive
+            </a>
+          )}{' '}
+          and set Share to &ldquo;Anyone with the link&rdquo;. It&apos;s then added here by itself.
+        </span>
+      </p>
+    );
+  if (c.recordingState === 'WAITING') return <p className="mt-2 text-xs text-slate-400">Waiting for the recording from Google.</p>;
+  if (c.recordingState === 'NONE') return <p className="mt-2 text-xs text-slate-400">No recording was made in Google Meet.</p>;
+  return null;
+}
+
 /** E-Academy classes: schedule them per batch, share the meeting link, mark attendance. Super admins only. */
 export default function AcademyClassesPage() {
   const toast = useToast();
@@ -206,6 +243,7 @@ export default function AcademyClassesPage() {
                     ) : tab === 'past' || c.attendance.marked > 0 ? (
                       <div className="mt-2">
                         <AttendanceMeter totals={c.attendance} noun="attended" />
+                        {tab === 'past' && <RecordingStatus c={c} />}
                       </div>
                     ) : (
                       !c.joinUrl && (

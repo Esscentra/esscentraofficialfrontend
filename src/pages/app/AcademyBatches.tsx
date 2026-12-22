@@ -121,6 +121,15 @@ function BatchMeetLink({ batch, canMake, onChanged }: { batch: Batch; canMake: b
         Every session of {batch.name} uses this one link. Each batch has its own.
         {!batch.meetingUrl && !canMake && ' It\'s made automatically once Google Meet is connected (above).'}
       </p>
+      {batch.autoRecord && (
+        <p className={cn('mt-1 text-xs', batch.autoRecord === 'ON' ? 'text-emerald-300' : 'text-amber-200')}>
+          {batch.autoRecord === 'ON'
+            ? 'Recording starts by itself when the host joins.'
+            : batch.autoRecord === 'NEEDS_PERMISSION'
+              ? 'Not recorded automatically yet: connect Google Meet again (above).'
+              : "Google won't record this room automatically. The host can press Record in the call."}
+        </p>
+      )}
       {error && (
         <p role="alert" className="mt-2 text-sm text-rose-300">
           {error}

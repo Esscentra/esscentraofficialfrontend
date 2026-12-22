@@ -481,6 +481,8 @@ export interface Batch {
   learners: number;
   /** The one Google Meet link every session of this batch uses. */
   meetingUrl?: string;
+  /** Whether its Meet room records by itself. NEEDS_PERMISSION: connect Google Meet again. Unset: not asked yet. */
+  autoRecord?: 'ON' | 'NEEDS_PERMISSION' | 'UNAVAILABLE';
 }
 
 export const ATTENDANCE_STATUSES = ['PRESENT', 'LATE', 'ABSENT'] as const;
@@ -508,6 +510,12 @@ export interface AcademyClass {
   meetingProvider: MeetingProvider;
   joinUrl?: string;
   recordingUrl?: string;
+  /** The search for the Google Meet recording. NOT_SHARED: made, but learners can't open it in Drive. OFF: not looked for. */
+  recordingState?: 'WAITING' | 'NOT_SHARED' | 'ADDED' | 'NONE' | 'OFF';
+  /** The recording that isn't shared yet. */
+  recordingFound?: string;
+  /** How many recordings the class has; the longest is linked. */
+  recordingParts?: number;
   status: 'SCHEDULED' | 'CANCELLED';
   cancelReason?: string;
   attendance: AttendanceTotals;
@@ -650,6 +658,8 @@ export interface MeetSetup {
   connectedAt: string | null;
   /** Must be listed under "Authorized redirect URIs" on the Google OAuth client. */
   redirectUri: string;
+  /** How many active batches record by themselves, wait for Google to be connected again, or can't. */
+  recording: { on: number; needsPermission: number; unavailable: number };
 }
 export const getMeetSetup = () => get<MeetSetup>('/google-meet');
 /** Google's permission page to send the browser to. */

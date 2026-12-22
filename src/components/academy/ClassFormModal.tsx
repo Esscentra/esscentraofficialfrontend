@@ -94,7 +94,8 @@ export function ClassFormModal({
       ...form,
       title: form.title.trim(),
       joinUrl: form.meetingProvider === 'LINK' ? form.joinUrl?.trim() : undefined,
-      recordingUrl: editing ? form.recordingUrl?.trim() : undefined,
+      // Only when changed: a recording Google adds while this form is open must not be wiped.
+      recordingUrl: editing && form.recordingUrl?.trim() !== (editing.recordingUrl ?? '') ? form.recordingUrl?.trim() : undefined,
     };
     try {
       if (editing) await updateClass(editing._id, body);
@@ -183,7 +184,7 @@ export function ClassFormModal({
             value={form.recordingUrl ?? ''}
             onChange={(e) => set('recordingUrl', e.target.value)}
             placeholder="https://…"
-            hint="Learners in this batch see a Play recording button."
+            hint="Google Meet recordings are added automatically. Paste a link here only to add or replace one yourself."
           />
         )}
 

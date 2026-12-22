@@ -28,7 +28,7 @@ export function GoogleMeetConnect({ onChanged }: { onChanged: () => void }) {
     const result = params.get('meet');
     if (result) {
       if (result === 'connected') {
-        toast.success('Google Meet connected', 'Every batch now gets its own Meet link automatically.');
+        toast.success('Google Meet connected', 'Every batch now gets its own Meet link, and its classes are recorded automatically.');
         onChanged();
       } else toast.error('Google Meet not connected', params.get('reason') ?? 'Please try again.');
       params.delete('meet');
@@ -62,6 +62,26 @@ export function GoogleMeetConnect({ onChanged }: { onChanged: () => void }) {
 
   if (setup.connected)
     return (
+      <>
+      {setup.recording.needsPermission > 0 && (
+        <section className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-5 py-4 text-sm" aria-label="Automatic recording">
+          <Video className="h-4 w-4 text-amber-300" aria-hidden />
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold text-white">Classes aren&apos;t recorded automatically yet</p>
+            <p className="mt-0.5 text-slate-300">
+              {setup.source === 'crm'
+                ? 'Google needs one more permission. Connect again with the same Google account that hosts the classes. Meet links stay the same.'
+                : "Google needs one more permission. The connection is in the server's .env, so its refresh token has to be made again there."}
+            </p>
+            {error && <p role="alert" className="mt-1 text-rose-300">{error}</p>}
+          </div>
+          {setup.source === 'crm' && (
+            <Button size="sm" loading={busy === 'connect'} onClick={() => void connect()}>
+              Connect again
+            </Button>
+          )}
+        </section>
+      )}
       <div className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-5 py-3 text-sm">
         <CheckCircle2 className="h-4 w-4 text-emerald-300" aria-hidden />
         <span className="font-semibold text-white">Google Meet connected</span>
@@ -83,6 +103,7 @@ export function GoogleMeetConnect({ onChanged }: { onChanged: () => void }) {
           </Button>
         )}
       </div>
+      </>
     );
 
   return (
